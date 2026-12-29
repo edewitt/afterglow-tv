@@ -186,7 +186,7 @@ your location. See [Settings](#settings) to set it yourself.
 - A **Google TV or Android TV** device running **Android 8.0 or newer**. That includes every Google TV, Chromecast with
   Google TV, and Android TV boxes and TVs from Sony, TCL, Hisense, Philips, Nvidia Shield and others.
 - A computer with **[ADB](https://developer.android.com/tools/adb)** (Android Platform Tools) to install it.
-- To build it yourself: **[Android Studio](https://developer.android.com/studio)**, or the Android SDK with Gradle.
+- To build it yourself: **[Android Studio](https://developer.android.com/studio)**, or the Android SDK and Java 17+.
 - **Internet** is optional. Without it, the window shows typical weather for the season and estimates sunrise and sunset.
 
 ## Build
@@ -194,10 +194,11 @@ your location. See [Settings](#settings) to set it yourself.
 **Android Studio:** open the project folder, wait for it to sync, then choose **Build → Build App Bundle(s) / APK(s) →
 Build APK(s)**. To get the smaller release build, pick the `release` variant in **Build Variants**.
 
-**Command line**, with the Android SDK and Gradle installed:
+**Command line**, with the Android SDK installed. The Gradle wrapper downloads the right Gradle version (8.7) for you:
 
 ```
-gradle assembleRelease
+./gradlew assembleRelease        # macOS / Linux
+gradlew.bat assembleRelease      # Windows
 ```
 
 The APK ends up in `app/build/outputs/apk/release/`. Release builds are shrunk with R8 and signed with your local debug key.
@@ -373,6 +374,8 @@ Issues and pull requests are welcome, especially:
 
 Most changes only touch `app/src/main/assets/index.html`, and you can check them in a browser with the
 [preview overrides](#preview-and-tweak-it-on-a-computer).
+After changing holidays, window scenes or sun times, open `index.html#selftest` and check the browser console for
+`SELFTEST PASS`.
 
 ## Support
 
