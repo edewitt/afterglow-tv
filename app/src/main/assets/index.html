@@ -87,8 +87,9 @@ function clock() {
 const loc = { lat: LAT, lon: LON, city: null, country: null };
 const country = () => (COUNTRY || loc.country || navigator.language.split('-')[1] || '').toUpperCase();
 async function locate() {
-  if (loc.lat != null) return true;
-  try { const c = JSON.parse(localStorage.loc || 'null'); if (c && Date.now() - c.at < 864e5) { Object.assign(loc, c); return true; } } catch (e) { }
+  if (LAT != null) return true; // pinned by hand
+  // saved place is kept for an hour, then looked up again in case the TV moved or a VPN changed
+  try { const c = JSON.parse(localStorage.loc || 'null'); if (c && Date.now() - c.at < 36e5) { Object.assign(loc, c); return true; } } catch (e) { }
   // two free IP-location services, second is a fallback
   for (const [url, ok] of [['https://ipwho.is/', j => j.success !== false], ['https://ipapi.co/json/', j => !j.error]]) {
     try {
@@ -100,7 +101,8 @@ async function locate() {
       }
     } catch (e) { }
   }
-  return false;
+  if (loc.lat == null) { try { Object.assign(loc, JSON.parse(localStorage.loc)); } catch (e) { } } // lookup down: use the last place
+  return loc.lat != null;
 }
 
 const wx = { code: null, snowDepth: null, sunrise: null, sunset: null, temp: null }; // filled from Open-Meteo
@@ -108,6 +110,7 @@ const minsOf = s => +s.slice(11, 13) * 60 + +s.slice(14, 16); // "2026-12-28T07:
 async function fetchWeather() {
   try {
     if (!(await locate())) throw 0;
+    if (scene.lat !== loc.lat || scene.lon !== loc.lon) findScenery(); // new place: new view out the window
     const f = ['US', 'LR', 'MM'].includes(country()); // countries that use °F
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=weather_code,snow_depth,temperature_2m&daily=sunrise,sunset&timezone=auto&forecast_days=1${f ? '&temperature_unit=fahrenheit' : ''}`);
     const j = await r.json();
@@ -125,11 +128,16 @@ const scene = { near: 'suburbs', far: 'flat' };
 function setScene(str) { const w = String(str).split(/[\s,-]+/);
   scene.near = ['city', 'suburbs', 'fields'].find(n => w.includes(n)) || scene.near;
   scene.far = ['mountains', 'hills', 'flat'].find(n => w.includes(n)) || 'flat'; }
+let sceneBusy = false;
 async function findScenery() {
   if (Q.get('scene') || SCENERY) return setScene(Q.get('scene') || SCENERY);
+  if (sceneBusy) return; sceneBusy = true;
+  try { await sceneLookup(); } finally { sceneBusy = false; }
+}
+async function sceneLookup() {
+  if (!(await locate())) return setTimeout(findScenery, 60 * 1000);
   try { const c = JSON.parse(localStorage.scene || 'null');
     if (c && c.lat === loc.lat && c.lon === loc.lon && Date.now() - c.at < 30 * 864e5) return Object.assign(scene, c); } catch (e) { }
-  if (!(await locate())) return setTimeout(findScenery, 60 * 1000);
   try {
     // relief: highest minus lowest ground at the spot and on rings 25 and 50 km out
     const pts = [[loc.lat, loc.lon]], cosL = Math.cos(loc.lat * Math.PI / 180);
@@ -147,7 +155,7 @@ async function findScenery() {
       if (best && best.population) pop = best.population;
     }
     const near = pop == null ? 'suburbs' : pop >= 300000 ? 'city' : pop >= 15000 ? 'suburbs' : 'fields';
-    Object.assign(scene, { near, far, relief: Math.round(relief), pop });
+    Object.assign(scene, { near, far, relief: Math.round(relief), pop, lat: loc.lat, lon: loc.lon });
     try { localStorage.scene = JSON.stringify({ ...scene, lat: loc.lat, lon: loc.lon, at: Date.now() }); } catch (e) { }
   } catch (e) { setTimeout(findScenery, 60 * 1000); } // offline: keep the default and try again
 }
