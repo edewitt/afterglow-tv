@@ -2,7 +2,7 @@
 
 **An ad-free, animated home screen for Google TV and Android TV.**
 
-![Afterglow TV on Christmas Eve: snow falling outside, Santa flying past the window, a Christmas tree, the fire lit and the dog asleep in its bed](docs/screenshots/christmas-eve.png)
+![Afterglow TV in motion: snow falling outside the window, Santa flying past, the Christmas tree lights twinkling, the fire crackling and the dog asleep by the hearth](docs/screenshots/afterglow.gif)
 
 Afterglow TV replaces the stock Google TV home screen, with its rows of ads and "sponsored" picks, with a cozy living room
 at night. A fire crackles, a dog naps by the hearth, and the window shows your real sky: the actual time of day, your local
