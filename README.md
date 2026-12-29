@@ -1,4 +1,4 @@
-# Living Room Launcher
+# Afterglow TV
 
 An ad-free home screen for Google TV / Android TV. Instead of rows of ads, you get an animated living room, with your
 apps in a row along the bottom.

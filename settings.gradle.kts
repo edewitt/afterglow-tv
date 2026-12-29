@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "LivingRoomLauncher"
+rootProject.name = "AfterglowTV"
 include(":app")

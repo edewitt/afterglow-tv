@@ -16,7 +16,7 @@
     </queries>
 
     <application
-        android:label="Living Room"
+        android:label="Afterglow"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
         <activity
             android:name=".MainActivity"
@@ -40,7 +40,7 @@
         <service
             android:name=".MediaListener"
             android:exported="true"
-            android:label="Living Room now playing"
+            android:label="Afterglow now playing"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
