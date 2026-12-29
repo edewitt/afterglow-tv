@@ -365,7 +365,7 @@ function sky(c, t, dt, e) {
     c.beginPath(); for (const [px, py, pr] of cl.puffs) { c.moveTo(cl.x + px * cl.s + pr * cl.s, cl.y + py * cl.s); c.arc(cl.x + px * cl.s, cl.y + py * cl.s, pr * cl.s, 0, 7); } c.fill(); }
 
   // holiday scenes in the sky (fireworks only once it's dark)
-  if (e.events.has('fireworks') && e.day < .35) fireworks(c, t, dt);
+  if (e.events.has('fireworks') && e.day < .35) fireworks(c, t, dt, e.events.has('newyear'));
   if (e.events.has('santa')) santaFly(c, t, e.day < .5);
 
   const lf = e.lightF;
@@ -482,8 +482,8 @@ function fence(c, e, lf) {
 // ---------- holiday scenes in the window ----------
 const FW_COLS = ['255,80,80', '255,215,90', '120,180,255', '150,255,160', '255,140,230', '255,255,255'];
 const fw = { next: 0, rockets: [], sparks: [], flashes: [] };
-function fireworks(c, t, dt) {
-  if (t > fw.next) { fw.next = t + rand(.6, 2.2);
+function fireworks(c, t, dt, grand) {
+  if (t > fw.next) { fw.next = t + (grand ? rand(.15, .7) : rand(.6, 2.2)); // New Year's: a much busier show
     fw.rockets.push({ x: rand(WX + 60, WX + WW - 60), y: WY + WH - 40, ty: rand(WY + 50, WY + 210), v: rand(260, 340), col: FW_COLS[R() * 6 | 0] }); }
   c.save(); c.globalCompositeOperation = 'lighter';
   for (const f of fw.flashes) { c.fillStyle = rad(c, f.x, f.y, 150, [`rgba(${f.col},${.22 * f.a})`, 'rgba(0,0,0,0)']); c.fillRect(f.x - 150, f.y - 150, 300, 300); f.a -= dt * 2; }
@@ -973,12 +973,15 @@ function holiday(d) {
   if (m === 11 && country() === 'US' && day <= thanksgiving(y)) return 'harvest';
   return 'plant';
 }
-// one-day scenes in the window: a Set of 'fireworks', 'santa', 'turkey', 'bunny'
+// one-day scenes in the window: a Set of 'fireworks' (+ 'newyear'), 'santa', 'turkey', 'bunny'
 function windowEvents(d) {
   const ev = new Set((Q.get('event') || '').split(',').filter(Boolean)); // preview: #event=santa
   const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate(), cc = country();
   const today = x => x && x.getMonth() === d.getMonth() && x.getDate() === day;
   if (cc === 'US' && m === 7 && day === 4) ev.add('fireworks');
+  // New Year's: 12:00-12:05 AM on Jan 1, TV's local time; not where the new year falls on another date (Iran, Afghanistan, Ethiopia)
+  if (m === 1 && day === 1 && d.getHours() === 0 && d.getMinutes() < 5 && !['IR', 'AF', 'ET'].includes(cc)) ev.add('fireworks').add('newyear');
+  if (ev.has('newyear')) ev.add('fireworks');
   if (m === 12 && (day === 25 || (day === 24 && d.getHours() >= 17))) ev.add('santa'); // Christmas Eve night and Christmas Day
   if (today(thanksgivingDate(y, cc))) ev.add('turkey');
   if (today(easter(y))) ev.add('bunny');

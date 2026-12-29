@@ -9,7 +9,7 @@ apps in a row along the bottom.
   with hills or mountains behind if your area has them.
 - **A dog** naps in its bed, on the couch or on the rug, plays ball, and goes out to the yard on nice days.
 - **Holidays:** the plant turns into a Christmas tree, jack-o'-lanterns and so on. The window gets Santa, fireworks
-  (US, July 4th), a turkey (US and Canadian Thanksgiving) or the Easter bunny.
+  (US, July 4th, and everywhere at midnight on New Year's), a turkey (US and Canadian Thanksgiving) or the Easter bunny.
 - **Small:** one web page and two small Java files, with no libraries and no images. The APK is around 50 KB.
 
 > Status: works in a desktop browser preview; not yet tested on many real TVs. Issues and fixes welcome.
@@ -73,7 +73,7 @@ remote. To try other times and weather, add overrides to the URL, for example
 - `hour`, `month`: the time of day and the month.
 - `code`: a WMO weather code. 0 is clear, 61 is rain, 73 is snow.
 - `holiday`: `christmas`, `halloween`, `harvest`, `valentines`, `stpatricks`, `easter` or `plant`.
-- `event`: `santa`, `fireworks`, `turkey` or `bunny`.
+- `event`: `santa`, `fireworks`, `newyear` (the busier midnight show), `turkey` or `bunny`.
 - `scene`: the view out the window, like `SCENERY`.
 - `speed`: makes the dog, fire and candles move faster. `60` makes a minute pass in a second.
 
