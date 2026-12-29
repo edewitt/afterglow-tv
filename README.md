@@ -62,15 +62,15 @@ they show your real apps. The town and weather were set by hand for each shot.</
 
 ### Your apps
 
-- Every TV app installed on your TV appears in a row along the bottom, sorted A to Z until you rearrange them. These are the same apps as in Google
-  TV's "Your apps" list.
+- Every TV app installed on your TV appears in a row along the bottom, sorted A to Z until you rearrange them. These are
+  the same apps as in Google TV's "Your apps" list.
 - Each tile uses the app's wide TV banner if it has one, or its icon and name if not.
 - Use **left/right** on the remote to move between apps and **OK** to open one. The last tile opens the TV's **Settings**.
 - **Rearrange your apps:** hold **OK** on an app until it lifts and wiggles. Then press **left/right** to move it, and
   **OK** to drop it there, or **Back** to cancel. The order is saved on the TV. Newly installed apps are added at the end,
   and the Settings tile always stays last.
-- Apps you install or remove appear or disappear the next time you return to the home screen.
-- **Back** does nothing on the home screen, so you can't back out of it by accident.
+- Apps you install, update or remove show up the next time you return to the home screen.
+- On the home screen, **Back** only cancels moving an app, so you can't back out of the home screen by accident.
 
 ### The TV over the fireplace
 
@@ -90,6 +90,8 @@ they show your real apps. The town and weather were set by hand for each shot.</
 - **Day and night** follow your **real sunrise and sunset times**. The sky goes from dark blue at night, through sunrise and
   sunset colors, to daylight blue. The sun and moon move across the sky, stars come out after dark, and the lights in the
   houses and buildings switch on and off at night.
+- **Near the poles** it follows the midnight sun and polar night: the window stays light all day in midsummer and dark all
+  day in midwinter, and the corner shows "☀ Midnight sun" or "☾ Polar night" in place of sunrise and sunset times.
 - **Weather** follows your **real local weather**, checked every 15 minutes: clear, clouds, rain, light or heavy snow, and
   snow on the ground. If it's snowing outside, it's snowing in the window.
 - **Seasons** change the tree and the ground:
@@ -294,6 +296,9 @@ The whole room is a single web page, so you can work on it without a TV:
 | `scene` | `scene=city-mountains` | The view out the window, like `SCENERY` |
 | `fire` | `fire=out` | Puts the fire out |
 | `speed` | `speed=60` | Runs the dog, fire and candle schedule faster (60 makes a minute pass in a second) |
+| `selftest` | `selftest` | Checks the holiday dates, window scenes and sun times, and prints `SELFTEST PASS` or what failed in the browser console |
+
+Press and hold **Enter** to try rearranging the app tiles, and use **Esc** as the remote's Back button.
 
 ## Privacy
 
@@ -306,8 +311,8 @@ services:
 | Weather, temperature, sunrise and sunset, for your rough coordinates | [Open-Meteo](https://open-meteo.com) | Every 15 minutes |
 | Land height around you and your town's size, to pick the view | [Open-Meteo](https://open-meteo.com) (elevation and geocoding) | Once a month, or when your location changes |
 
-If you set `LAT`/`LON`, the IP lookup never happens. Your list of apps and what you've played **stay on the TV**: they're
-saved in the app's private storage and never sent anywhere.
+If you set `LAT`/`LON`, the IP lookup never happens. Your list of apps, the order you put them in, and what you've played
+**stay on the TV**: they're saved in the app's private storage and never sent anywhere.
 
 ## How it works
 
@@ -324,9 +329,11 @@ app/src/main/
 
 - **`MainActivity`** registers as a home screen and shows `index.html` full screen. It gives the page a small bridge to
   Android, which can list the installed TV apps with their banners and icons, open an app or Settings, and read what's
-  been playing.
+  been playing. It remembers the app list and only rebuilds it when an app is installed, removed or updated, so coming
+  back to the home screen is quick. It also passes the remote's Back button to the page.
 - **`index.html`** draws everything on a canvas, in code, with no image files. The room is drawn once and kept, and the
-  moving parts are redrawn every frame: the sky, the window, the fire, the dog and the TV.
+  moving parts are redrawn every frame: the sky, the window, the fire, the dog and the TV. It also handles the app row,
+  including rearranging, and saves your app order, location and view in the web view's local storage.
 - **`MediaListener`** is a notification listener service that watches Android's media sessions. Whenever an app starts or
   changes what's playing, it saves the title and a small copy of the artwork for that app, so the fireplace TV can show it
   later.
@@ -355,6 +362,9 @@ Also turn off `com.google.android.tungsten.setupwraith`, as shown in
 
 **"Unknown package" when turning off the stock home screen.**
 Your TV uses a different name for it. Find it with `adb shell pm list packages launcher`.
+
+**An app opens when I meant to move it.**
+Hold OK a little longer: a bit over half a second, until the tile lifts and wiggles.
 
 **The weather never shows / the sky shows the wrong time.**
 The TV needs internet for real weather and sunrise and sunset times; until then it uses estimates. It tries again every
