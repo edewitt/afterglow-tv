@@ -33,6 +33,18 @@
   #hint { position: fixed; left: 0; right: 0; bottom: calc(3.5vh + 10vw); text-align: center; font-size: 1.05vw;
     text-shadow: 0 .1vw .5vw #000; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #hint.on { opacity: .9; }
+  #prefs { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 36vw; padding: 1.6vw 2vw;
+    border-radius: 1vw; background: rgba(22,18,28,.93); box-shadow: 0 1vw 4vw rgba(0,0,0,.7); font-size: 1.15vw; display: none; }
+  #prefs.on { display: block; }
+  #prefs h2 { margin: 0 0 1vw; font-size: 1.6vw; font-weight: 400; }
+  #prefs .r { display: flex; justify-content: space-between; gap: 1vw; padding: .7vw 1vw; border-radius: .5vw; }
+  #prefs .r .v { opacity: .75; text-align: right; }
+  #prefs .r.sel { background: rgba(255,217,160,.18); box-shadow: inset 0 0 0 .12vw #ffd9a0; }
+  #prefs .r.sel .v::before { content: '◀ '; } #prefs .r.sel.cycle .v::after { content: ' ▶'; } #prefs .r.sel:not(.cycle) .v::before { content: ''; }
+  #prefs input { width: 100%; box-sizing: border-box; font: inherit; padding: .6vw 1vw; margin: .3vw 0 .5vw; border-radius: .5vw;
+    border: .12vw solid #6b6478; background: #110e15; color: #fff; outline: none; }
+  #prefs input:focus { border-color: #ffd9a0; }
+  #prefs .note { font-size: .9vw; opacity: .6; margin-top: .8vw; }
 </style>
 </head>
 <body>
@@ -40,6 +52,7 @@
 <div id="shade"></div>
 <div id="clock"><div id="time"></div><div id="date"></div><div id="wx"></div><div id="sun"></div></div>
 <div id="row"><div id="apps"></div></div>
+<div id="prefs"><h2>Settings</h2><div id="prefRows"></div><div class="note">▲ ▼ choose · ◀ ▶ change · OK select · Back close</div></div>
 <div id="hint">◀ ▶ move &nbsp;·&nbsp; OK drop &nbsp;·&nbsp; Back cancel</div>
 <script>
 // ---------- settings ----------
@@ -91,10 +104,15 @@ function clock() {
   if (Q.has('month')) d.setMonth(+Q.get('month') - 1, 15);
   return d;
 }
+// choices made on the TV's own settings panel (hold OK on the Settings tile); 'auto' = work it out
+const prefs = { town: null, near: 'auto', far: 'auto', unit: 'auto' };
+try { Object.assign(prefs, JSON.parse(localStorage.prefs || '{}')); } catch (e) { }
 const loc = { lat: LAT, lon: LON, city: null, country: null };
+const usesF = () => ['US', 'LR', 'MM'].includes(country()); // countries that use °F
 const country = () => (COUNTRY || loc.country || navigator.language.split('-')[1] || '').toUpperCase();
 async function locate() {
   if (LAT != null) return true; // pinned by hand
+  if (prefs.town) { Object.assign(loc, prefs.town, { city: prefs.town.name }); return true; } // picked on the TV
   // saved place is kept for an hour, then looked up again in case the TV moved or a VPN changed
   try { const c = JSON.parse(localStorage.loc || 'null'); if (c && Date.now() - c.at < 36e5) { Object.assign(loc, c); return true; } } catch (e) { }
   // two free IP-location services, second is a fallback
@@ -124,18 +142,19 @@ function sunTimes(j) {
   const shift = -new Date().getTimezoneOffset() - j.utc_offset_seconds / 60;
   return [j.daily.sunrise[0], j.daily.sunset[0]].map(t => (minsOf(t) + shift + 1440) % 1440);
 }
+let wxTimer;
 async function fetchWeather() {
   try {
     if (!(await locate())) throw 0;
     if (scene.lat !== loc.lat || scene.lon !== loc.lon) findScenery(); // new place: new view out the window
-    const f = ['US', 'LR', 'MM'].includes(country()); // countries that use °F
+    const f = prefs.unit === 'auto' ? usesF() : prefs.unit === 'F';
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=weather_code,snow_depth,temperature_2m&daily=sunrise,sunset,daylight_duration&timezone=auto&forecast_days=1${f ? '&temperature_unit=fahrenheit' : ''}`);
     const j = await r.json();
     const t2 = j.current.temperature_2m;
     wx.code = j.current.weather_code; wx.snowDepth = j.current.snow_depth; wx.temp = t2 == null ? null : Math.round(t2);
     [wx.sunrise, wx.sunset] = sunTimes(j);
-    tick(); setTimeout(fetchWeather, 15 * 60 * 1000);
-  } catch (e) { setTimeout(fetchWeather, 60 * 1000); } // offline (e.g. TV just booted): keep last weather, retry in a minute
+    tick(); clearTimeout(wxTimer); wxTimer = setTimeout(fetchWeather, 15 * 60 * 1000);
+  } catch (e) { clearTimeout(wxTimer); wxTimer = setTimeout(fetchWeather, 60 * 1000); } // offline (e.g. TV just booted): keep last weather, retry in a minute
 }
 fetchWeather();
 
@@ -430,8 +449,9 @@ function sky(c, t, dt, e) {
 
 // ---------- what's outside: far (mountains / hills) then near (city / suburbs / fields) ----------
 function scenery(c, e, lf) {
-  const base = scene.near === 'fields' ? FIELD_Y + 4 : HORIZON, snowy = e.snowGround, lit = `rgba(255,210,122,${.85 * (1 - e.day * .9)})`;
-  if (scene.far === 'mountains') RIDGES.forEach((rg, i) => {
+  const near = prefs.near === 'auto' ? scene.near : prefs.near, far = prefs.far === 'auto' ? scene.far : prefs.far;
+  const base = near === 'fields' ? FIELD_Y + 4 : HORIZON, snowy = e.snowGround, lit = `rgba(255,210,122,${.85 * (1 - e.day * .9)})`;
+  if (far === 'mountains') RIDGES.forEach((rg, i) => {
     const col = i ? mix([20, 24, 42], [98, 110, 136], e.day) : mix([30, 36, 60], [138, 150, 176], e.day);
     c.save(); c.beginPath(); c.moveTo(WX - 30, base);
     for (const [x, h] of rg) c.lineTo(x, base - h);
@@ -440,15 +460,15 @@ function scenery(c, e, lf) {
       c.clip(); c.fillStyle = rgb(mix(col, [250, 252, 255], .55 + .3 * e.day)); c.beginPath(); c.moveTo(WX - 30, WY);
       for (const [x, h] of rg) c.lineTo(x, base - (i ? 105 : 175) + Math.sin(x * .7) * 8); c.lineTo(WX + WW + 30, WY); c.fill(); }
     c.restore(); });
-  if (scene.far === 'hills') HILLS.forEach((h, i) => {
+  if (far === 'hills') HILLS.forEach((h, i) => {
     const g = snowy ? [214, 222, 234] : GROUND[e.season];
     c.fillStyle = rgb(shade(mix(g, [120, 140, 170], i ? .15 : .4), lf * (i ? .85 : .95))); c.beginPath(); c.moveTo(WX, base);
     for (let x = WX; x <= WX + WW; x += 8) c.lineTo(x, base - hillY(h, x)); c.lineTo(WX + WW, base); c.fill(); });
 
-  if (scene.near === 'city') {
+  if (near === 'city') {
     for (const b of city) { c.fillStyle = rgb(mix([12, 15, 34], [96, 110, 140], e.day * .8)); c.fillRect(b.x, WY + WH - b.h, b.w, b.h);
       c.fillStyle = lit; for (const w of b.win) { if (R() < .0004) w.on = !w.on; if (w.on) c.fillRect(w.x, w.y, 5, 7); } }
-  } else if (scene.near === 'suburbs') {
+  } else if (near === 'suburbs') {
     c.fillStyle = rgb(shade(snowy ? [220, 228, 238] : mix(GROUND[e.season], [90, 110, 90], .3), lf * .9)); c.fillRect(WX, HORIZON - 14, WW, 14);
     for (const p of pines) pine(c, p.x, p.y, p.h, lf, snowy);
     for (const hs of houses) {
@@ -1247,7 +1267,7 @@ function setMoving(on) {
   moving = on; document.getElementById('hint').classList.toggle('on', on);
   apps.forEach((a, i) => a.el && a.el.classList.toggle('moving', on && i === idx));
 }
-function pickUp() { if (apps[idx].pkg === '__settings') return; orderBefore = apps.slice(); setMoving(true); }
+function pickUp() { if (apps[idx].pkg === '__settings') return openPrefs(); orderBefore = apps.slice(); setMoving(true); }
 function moveBy(d) {
   const j = idx + d; if (j < 0 || j >= apps.length - 1) return; // Settings stays last
   [apps[idx], apps[j]] = [apps[j], apps[idx]];
@@ -1259,9 +1279,10 @@ function cancelMove() {
   const a = apps[idx]; apps = orderBefore; apps.forEach(x => row.appendChild(x.el));
   idx = apps.indexOf(a); focus(); setMoving(false);
 }
-window.onBack = () => { if (moving) cancelMove(); }; // MainActivity forwards the remote's Back button here
+window.onBack = () => { if (pp) prefsBack(); else if (moving) cancelMove(); }; // MainActivity forwards the remote's Back button here
 
 addEventListener('keydown', e => {
+  if (pp) return prefsKey(e);
   const ok = e.key === 'Enter' || e.keyCode === 23;
   if (ok) { e.preventDefault(); // short press opens the app (or drops a moving one) on key up; holding picks it up
     if (!e.repeat && !press) press = { timer: setTimeout(() => { press.held = true; if (!moving) pickUp(); }, HOLD_MS) };
@@ -1279,6 +1300,87 @@ addEventListener('keyup', e => {
   if (held) return; // the hold already picked it up
   moving ? drop() : launch();
 });
+
+// ---------- settings panel: hold OK on the Settings tile. Saved on the TV in localStorage.prefs ----------
+const PREF_OPTS = [
+  ['near', 'View outside', [['auto', 'Automatic'], ['city', 'City'], ['suburbs', 'Suburbs'], ['fields', 'Fields']]],
+  ['far', 'In the distance', [['auto', 'Automatic'], ['flat', 'Flat'], ['hills', 'Hills'], ['mountains', 'Mountains']]],
+  ['unit', 'Temperature', [['auto', 'Automatic'], ['F', '°F'], ['C', '°C']]]];
+const prefRows = document.getElementById('prefRows');
+let pp = null; // open panel: { sel: row, list: town search results or null, lsel: -1 = the search box }
+const cap = w => w[0].toUpperCase() + w.slice(1);
+function openPrefs() { pp = { sel: 0, list: null, lsel: -1 }; drawPrefs(); document.getElementById('prefs').classList.add('on'); }
+function closePrefs() { pp = null; document.activeElement.blur(); document.getElementById('prefs').classList.remove('on'); }
+function savePrefs() { try { localStorage.prefs = JSON.stringify(prefs); } catch (e) { } }
+function prefRow(label, value, sel, cycle) {
+  const r = document.createElement('div'); r.className = 'r' + (sel ? ' sel' : '') + (cycle ? ' cycle' : '');
+  const a = document.createElement('span'), b = document.createElement('span'); b.className = 'v';
+  a.textContent = label; b.textContent = value; r.append(a, b); prefRows.appendChild(r); return r;
+}
+function drawPrefs() {
+  const keepInput = document.getElementById('townIn'), typed = keepInput ? keepInput.value : '';
+  prefRows.innerHTML = '';
+  if (pp.list) { // picking a town: search box, then Automatic and the results
+    const inp = document.createElement('input'); inp.id = 'townIn'; inp.placeholder = 'Type a town, then OK'; inp.value = typed;
+    prefRows.appendChild(inp);
+    pp.list.forEach((t, i) => prefRow(t.label, t.sub || '', i === pp.lsel, false));
+    if (pp.lsel < 0) inp.focus(); else inp.blur();
+    return;
+  }
+  const autoOf = { near: cap(scene.near), far: cap(scene.far), unit: usesF() ? '°F' : '°C' };
+  prefRow('Location', prefs.town ? prefs.town.name : 'Automatic' + (loc.city ? ` (${loc.city})` : ''), pp.sel === 0, false);
+  PREF_OPTS.forEach(([k, label, opts], i) => {
+    const v = opts.find(o => o[0] === prefs[k]) || opts[0];
+    prefRow(label, v[0] === 'auto' ? `Automatic (${autoOf[k]})` : v[1], pp.sel === i + 1, true);
+  });
+  prefRow('Done', '', pp.sel === PREF_OPTS.length + 1, false);
+}
+const AUTO_TOWN = { label: 'Automatic', sub: 'from the internet connection' };
+async function searchTown(q) {
+  if (!q.trim()) return;
+  let res = [];
+  try { res = (await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim())}&count=6`)).json()).results || []; } catch (e) { }
+  if (!pp || !pp.list) return; // closed while searching
+  pp.list = [AUTO_TOWN, ...res.map(g => ({ label: g.name, sub: [g.admin1, g.country_code].filter(Boolean).join(', '),
+    town: { name: g.name, lat: g.latitude, lon: g.longitude, country: g.country_code } }))];
+  if (!res.length) pp.list.push({ label: 'No towns found', sub: '' });
+  pp.lsel = res.length ? 1 : 0; drawPrefs(); // first real town, ready to pick
+}
+function pickTown(t) {
+  if (t !== AUTO_TOWN && !t.town) return; // "No towns found"
+  prefs.town = t.town || null; savePrefs();
+  if (!prefs.town) { loc.city = null; try { localStorage.removeItem('loc'); } catch (e) { } } // look the connection up afresh
+  pp.list = null; drawPrefs(); fetchWeather().then(() => pp && drawPrefs());
+}
+function prefsBack() { if (pp.list) { pp.list = null; drawPrefs(); } else closePrefs(); }
+function prefsKey(e) {
+  const k = e.key, ok = k === 'Enter' || e.keyCode === 23;
+  if (k === 'Escape') return onBack(); // browser preview: Esc = Back
+  if (e.repeat && ok) return e.preventDefault(); // the long press that opened the panel
+  if (pp.list) {
+    if (pp.lsel < 0) { // typing in the search box: leave letters to it
+      if (ok) { e.preventDefault(); searchTown(document.getElementById('townIn').value); }
+      else if (k === 'ArrowDown' && pp.list.length) { e.preventDefault(); pp.lsel = 0; drawPrefs(); }
+      return;
+    }
+    e.preventDefault();
+    if (k === 'ArrowDown') pp.lsel = Math.min(pp.list.length - 1, pp.lsel + 1);
+    else if (k === 'ArrowUp') pp.lsel--; // 0 -> -1 goes back to the search box
+    else if (ok) return pickTown(pp.list[pp.lsel]);
+    return drawPrefs();
+  }
+  const last = PREF_OPTS.length + 1, opt = PREF_OPTS[pp.sel - 1];
+  if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); pp.sel = Math.max(0, Math.min(last, pp.sel + (k === 'ArrowDown' ? 1 : -1))); }
+  else if ((k === 'ArrowLeft' || k === 'ArrowRight') && opt) { e.preventDefault();
+    const [key, , opts] = opt, i = opts.findIndex(o => o[0] === prefs[key]);
+    prefs[key] = opts[(i + (k === 'ArrowRight' ? 1 : opts.length - 1)) % opts.length][0]; savePrefs();
+    if (key === 'unit') fetchWeather(); }
+  else if (ok) { e.preventDefault();
+    if (pp.sel === 0) { pp.list = [AUTO_TOWN]; pp.lsel = -1; }
+    else if (pp.sel === last) return closePrefs(); }
+  else return;
+  drawPrefs();
+}
 window.reloadApps = loadApps;
 loadApps();
 

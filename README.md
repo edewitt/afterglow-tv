@@ -65,7 +65,8 @@ they show your real apps. The town and weather were set by hand for each shot.</
 - Every TV app installed on your TV appears in a row along the bottom, sorted A to Z until you rearrange them. These are
   the same apps as in Google TV's "Your apps" list.
 - Each tile uses the app's wide TV banner if it has one, or its icon and name if not.
-- Use **left/right** on the remote to move between apps and **OK** to open one. The last tile opens the TV's **Settings**.
+- Use **left/right** on the remote to move between apps and **OK** to open one. The last tile opens the TV's **Settings**;
+  hold **OK** on it instead to open Afterglow's own settings (see [Settings](#settings)).
 - **Rearrange your apps:** hold **OK** on an app until it lifts and wiggles. Then press **left/right** to move it, and
   **OK** to drop it there, or **Back** to cancel. The order is saved on the TV. Newly installed apps are added at the end,
   and the Settings tile always stays last.
@@ -263,8 +264,25 @@ Afterglow TV. This leaves the stock home screen installed, but the TV may still 
 
 ## Settings
 
-The settings are at the top of [`app/src/main/assets/index.html`](app/src/main/assets/index.html). Change them, rebuild,
-and reinstall.
+### On the TV
+
+Hold **OK** on the **Settings** tile (the ⚙ at the end of the row) to open Afterglow's settings. Use **up/down** to pick a
+row, **left/right** to change it, **OK** to select and **Back** to close. Changes apply straight away and are saved on the
+TV.
+
+| Row | Choices | Notes |
+|---|---|---|
+| Location | Automatic, or a town you search for | Press **OK**, type a town with the on-screen keyboard and press **OK** again, then pick it from the list. The town is used for the weather, sunrise and sunset, holidays and the view outside. Pick **Automatic** to go back to finding it from your internet connection. |
+| View outside | Automatic, City, Suburbs, Fields | |
+| In the distance | Automatic, Flat, Hills, Mountains | |
+| Temperature | Automatic, °F, °C | Automatic uses °F in the US and °C elsewhere. |
+
+On **Automatic**, each row shows what Afterglow picked, for example "Automatic (Denver)".
+
+### In the code
+
+These are at the top of [`app/src/main/assets/index.html`](app/src/main/assets/index.html). Change them, rebuild and
+reinstall. `LAT`/`LON` win over the Location picked on the TV.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -311,8 +329,9 @@ services:
 | Weather, temperature, sunrise and sunset, for your rough coordinates | [Open-Meteo](https://open-meteo.com) | Every 15 minutes |
 | Land height around you and your town's size, to pick the view | [Open-Meteo](https://open-meteo.com) (elevation and geocoding) | Once a month, or when your location changes |
 
-If you set `LAT`/`LON`, the IP lookup never happens. Your list of apps, the order you put them in, and what you've played
-**stay on the TV**: they're saved in the app's private storage and never sent anywhere.
+If you pick a town in the settings, or set `LAT`/`LON`, the IP lookup never happens. Searching for a town sends what you
+type to Open-Meteo's geocoding service. Your list of apps, the order you put them in, your settings and what
+you've played **stay on the TV**: they're saved in the app's private storage and never sent anywhere.
 
 ## How it works
 
@@ -343,11 +362,11 @@ app/src/main/
 
 **The town in the corner is wrong.**
 The location comes from your internet connection, which often points to the nearest big city, or to wherever your VPN is.
-Set `LAT` and `LON` in the settings.
+Hold **OK** on the Settings tile and search for your town under **Location**.
 
 **The view out the window doesn't look like where I live.**
-Small towns near big cities often get the city view, and suburbs often get the nearest city. Set `SCENERY`, for example
-`'suburbs'` or `'fields hills'`.
+Small towns near big cities often get the city view, and suburbs often get the nearest city. Hold **OK** on the Settings
+tile and change **View outside** and **In the distance**.
 
 **The fireplace TV only shows logos.**
 Run the `allow_listener` ADB command from [Install](#install-on-your-tv), then play something in the app. Some apps don't
