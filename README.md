@@ -242,7 +242,7 @@ Then restart the TV.
 - The stock home screen's package name can differ on some TVs, especially Sony, TCL and Philips. Find yours with:
 
   ```
-  adb shell pm list packages | grep -i launcher
+  adb shell pm list packages launcher
   ```
 
 - Turning off the stock home screen also removes Google's recommendations and some of its shortcuts. Everything else,
@@ -346,7 +346,7 @@ Also turn off `com.google.android.tungsten.setupwraith`, as shown in
 [Make it your home screen](#make-it-your-home-screen).
 
 **"Unknown package" when turning off the stock home screen.**
-Your TV uses a different name for it. Find it with `adb shell pm list packages | grep -i launcher`.
+Your TV uses a different name for it. Find it with `adb shell pm list packages launcher`.
 
 **The weather never shows / the sky shows the wrong time.**
 The TV needs internet for real weather and sunrise and sunset times; until then it uses estimates. It tries again every
