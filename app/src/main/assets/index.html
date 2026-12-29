@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Living Room</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff;
+    font-family: Roboto, system-ui, sans-serif; cursor: default; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; }
+  #shade { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(0,0,0,.55) 100%),
+                linear-gradient(transparent 78%, rgba(0,0,0,.55)); }
+  #clock { position: fixed; top: 3.5vh; right: 3vw; text-align: right; text-shadow: 0 .2vw .8vw #000; }
+  #time { font-size: 3.4vw; font-weight: 300; line-height: 1; }
+  #date { font-size: 1.15vw; opacity: .8; margin-top: .4vw; }
+  #wx { font-size: 1.15vw; margin-top: .5vw; }
+  #sun { font-size: .95vw; opacity: .7; margin-top: .25vw; white-space: pre; }
+  #row { position: fixed; left: 4vw; right: 0; bottom: 3.5vh; }
+  #apps { display: flex; gap: 1.5vw; transition: transform .3s ease; }
+  .tile { flex: none; width: 12.5vw; height: 7.03vw; border-radius: .8vw; position: relative; overflow: hidden;
+    background: #2b2b35 center / cover no-repeat; box-shadow: 0 .4vw 1vw rgba(0,0,0,.5);
+    transition: transform .2s ease, box-shadow .2s ease; }
+  .tile.icon { background-size: auto 50%; background-position: center 35%; }
+  .tile .lbl { position: absolute; left: 0; right: 0; bottom: .55vw; text-align: center; font-size: .95vw;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 .5vw; }
+  .tile.banner .lbl { display: none; }
+  .tile .glyph { position: absolute; inset: 0 0 1.4vw; display: flex; align-items: center; justify-content: center; font-size: 2.6vw; }
+  .tile.focus { transform: scale(1.12); box-shadow: 0 0 0 .2vw #ffd9a0, 0 0 2vw rgba(255,170,80,.7); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="shade"></div>
+<div id="clock"><div id="time"></div><div id="date"></div><div id="wx"></div><div id="sun"></div></div>
+<div id="row"><div id="apps"></div></div>
+<script>
+// ---------- settings ----------
+// Location for weather and sunrise/sunset. Leave null to look it up from the internet connection (IP),
+// or pin it if that lookup is wrong, e.g. const LAT = 41.88, LON = -87.63;
+const LAT = null, LON = null;
+// Country, for country-specific holidays (US July 4th, US/Canadian Thanksgiving) and °F vs °C, e.g. 'US', 'CA', 'GB'.
+// null = from the location lookup, or else the TV's language setting (en-US -> US).
+const COUNTRY = null;
+// View out the window, e.g. 'suburbs', 'city mountains', 'fields hills'. null = worked out from the location:
+// city / suburbs / fields from the size of the nearest town, mountains / hills from the land within ~50 km.
+const SCENERY = null;
+const MAX_W = 1920; // drop to 1280 if the scene stutters on your TV
+// Preview overrides in the URL, e.g. index.html#hour=13.5&month=10&code=61  (code = WMO weather code)
+const Q = new URLSearchParams(location.hash.slice(1));
+addEventListener('hashchange', () => location.reload());
+
+// ---------- helpers ----------
+const W = 1920, H = 1080;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const st = document.createElement('canvas'), sx = st.getContext('2d');
+let k = 1;
+
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const nz = x => Math.sin(x) * .5 + Math.sin(x * 2.3 + 1.3) * .3 + Math.sin(x * 5.1 + 2.1) * .2; // smooth -1..1 wobble
+const lin = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
+const rad = (c, x, y, r, stops) => { const g = c.createRadialGradient(x, y, 0, x, y, r); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
+function rrect(c, x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); }
+const hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const shade = (a, f) => a.map(v => v * f);
+const rgb = (a, al = 1) => `rgba(${a.map(v => v | 0)},${al})`;
+const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+
+// window glass area
+const WX = 240, WY = 150, WW = 560, WH = 460;
+// TV over the mantel (screen area)
+const TVX = 1280, TVY = 185, TVW = 280, TVH = 158;
+// dog bed (in front of the hearth)
+const BED_X = 1595, BED_Y = 866;
+// fireplace opening
+function archPath(c) { c.beginPath(); c.moveTo(1290, 800); c.lineTo(1290, 625); c.quadraticCurveTo(1420, 545, 1550, 625); c.lineTo(1550, 800); c.closePath(); }
+
+// ---------- time, season, weather ----------
+function clock() {
+  const d = new Date();
+  if (Q.has('hour')) { const h = +Q.get('hour'); d.setHours(h | 0, Math.round(h % 1 * 60)); }
+  if (Q.has('month')) d.setMonth(+Q.get('month') - 1, 15);
+  return d;
+}
+const loc = { lat: LAT, lon: LON, city: null, country: null };
+const country = () => (COUNTRY || loc.country || navigator.language.split('-')[1] || '').toUpperCase();
+async function locate() {
+  if (loc.lat != null) return true;
+  try { const c = JSON.parse(localStorage.loc || 'null'); if (c && Date.now() - c.at < 864e5) { Object.assign(loc, c); return true; } } catch (e) { }
+  // two free IP-location services, second is a fallback
+  for (const [url, ok] of [['https://ipwho.is/', j => j.success !== false], ['https://ipapi.co/json/', j => !j.error]]) {
+    try {
+      const j = await (await fetch(url)).json();
+      if (ok(j) && j.latitude != null) {
+        Object.assign(loc, { lat: j.latitude, lon: j.longitude, city: j.city, country: j.country_code, at: Date.now() });
+        try { localStorage.loc = JSON.stringify(loc); } catch (e) { }
+        return true;
+      }
+    } catch (e) { }
+  }
+  return false;
+}
+
+const wx = { code: null, snowDepth: null, sunrise: null, sunset: null, temp: null }; // filled from Open-Meteo
+const minsOf = s => +s.slice(11, 13) * 60 + +s.slice(14, 16); // "2026-12-28T07:15" -> 435
+async function fetchWeather() {
+  try {
+    if (!(await locate())) throw 0;
+    const f = ['US', 'LR', 'MM'].includes(country()); // countries that use °F
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=weather_code,snow_depth,temperature_2m&daily=sunrise,sunset&timezone=auto&forecast_days=1${f ? '&temperature_unit=fahrenheit' : ''}`);
+    const j = await r.json();
+    wx.code = j.current.weather_code; wx.snowDepth = j.current.snow_depth; wx.temp = Math.round(j.current.temperature_2m);
+    // sun times come in the location's time zone; shift them to the TV's clock in case the two differ
+    const shift = -new Date().getTimezoneOffset() - j.utc_offset_seconds / 60;
+    wx.sunrise = (minsOf(j.daily.sunrise[0]) + shift + 1440) % 1440; wx.sunset = (minsOf(j.daily.sunset[0]) + shift + 1440) % 1440;
+    tick(); setTimeout(fetchWeather, 15 * 60 * 1000);
+  } catch (e) { setTimeout(fetchWeather, 60 * 1000); } // offline (e.g. TV just booted): keep last weather, retry in a minute
+}
+fetchWeather();
+
+// what's outside: near = city | suburbs | fields, far = mountains | hills | flat. Suburbs until we know better.
+const scene = { near: 'suburbs', far: 'flat' };
+function setScene(str) { const w = String(str).split(/[\s,-]+/);
+  scene.near = ['city', 'suburbs', 'fields'].find(n => w.includes(n)) || scene.near;
+  scene.far = ['mountains', 'hills', 'flat'].find(n => w.includes(n)) || 'flat'; }
+async function findScenery() {
+  if (Q.get('scene') || SCENERY) return setScene(Q.get('scene') || SCENERY);
+  try { const c = JSON.parse(localStorage.scene || 'null');
+    if (c && c.lat === loc.lat && c.lon === loc.lon && Date.now() - c.at < 30 * 864e5) return Object.assign(scene, c); } catch (e) { }
+  if (!(await locate())) return setTimeout(findScenery, 60 * 1000);
+  try {
+    // relief: highest minus lowest ground at the spot and on rings 25 and 50 km out
+    const pts = [[loc.lat, loc.lon]], cosL = Math.cos(loc.lat * Math.PI / 180);
+    for (const km of [25, 50]) for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * Math.PI;
+      pts.push([loc.lat + km / 111 * Math.cos(a), loc.lon + km / (111 * cosL) * Math.sin(a)]); }
+    const f = n => n.toFixed(3), el = (await (await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p => f(p[0]))}&longitude=${pts.map(p => f(p[1]))}`)).json()).elevation;
+    const relief = Math.max(...el) - Math.min(...el);
+    const far = relief > 900 ? 'mountains' : relief > 250 ? 'hills' : 'flat';
+    // town size: population of the place the location lookup named, matched to the nearest one with that name
+    let pop = null;
+    if (loc.city) {
+      const r = (await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc.city)}&count=10`)).json()).results || [];
+      const d = g => Math.hypot(g.latitude - loc.lat, (g.longitude - loc.lon) * cosL);
+      const best = r.filter(g => d(g) < .5).sort((a, b) => d(a) - d(b))[0];
+      if (best && best.population) pop = best.population;
+    }
+    const near = pop == null ? 'suburbs' : pop >= 300000 ? 'city' : pop >= 15000 ? 'suburbs' : 'fields';
+    Object.assign(scene, { near, far, relief: Math.round(relief), pop });
+    try { localStorage.scene = JSON.stringify({ ...scene, lat: loc.lat, lon: loc.lon, at: Date.now() }); } catch (e) { }
+  } catch (e) { setTimeout(findScenery, 60 * 1000); } // offline: keep the default and try again
+}
+findScenery();
+const WX_NAMES = [[0, 'Clear'], [1, 'Mostly clear'], [2, 'Partly cloudy'], [3, 'Cloudy'], [48, 'Fog'], [57, 'Drizzle'], [67, 'Rain'],
+  [77, 'Snow'], [82, 'Showers'], [86, 'Snow showers'], [99, 'Thunderstorm']];
+const wxName = c => WX_NAMES.find(([max]) => c <= max)[1];
+const fmtMins = m => new Date(2000, 0, 1, m / 60 | 0, m % 60).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+const SEASONS = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
+function environment() {
+  const d = clock(), mins = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  // without real data, guess day length from the date: ~9h in late Dec, ~15h in late Jun (mid-latitudes)
+  const doy = (d - new Date(d.getFullYear(), 0, 1)) / 864e5;
+  const dayLen = 720 + 180 * Math.cos((doy - 172) / 365 * 2 * Math.PI) * (loc.lat < 0 ? -1 : 1);
+  const sr = wx.sunrise ?? 750 - dayLen / 2, ss = wx.sunset ?? 750 + dayLen / 2, tw = 40; // tw: twilight half-width in minutes
+  const day = smooth((mins - sr + tw) / (2 * tw)) * smooth((ss + tw - mins) / (2 * tw));
+  const dusk = Math.max(0, 1 - Math.min(Math.abs(mins - sr), Math.abs(mins - ss)) / tw);
+  const sunF = (mins - sr) / (ss - sr), moonF = ((mins - ss + 1440) % 1440) / (1440 - (ss - sr));
+  const season = SEASONS[(d.getMonth() + (loc.lat < 0 ? 6 : 0)) % 12];
+  // shortcut: until real weather arrives (or if offline from the start) we fake typical weather for the season
+  const code = Q.has('code') ? +Q.get('code') : wx.code ?? (season === 'winter' ? 71 : season === 'spring' ? 2 : 1);
+  const snowing = [71, 73, 75, 77, 85, 86].includes(code);
+  const raining = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+  const cloud = code === 0 ? 0 : code === 1 ? .2 : code === 2 ? .45 : .85;
+  const snowN = !snowing ? 0 : [71, 77, 85].includes(code) ? 55 : code === 73 ? 90 : 130;
+  const snowGround = snowing || (wx.snowDepth != null && !Q.has('code') ? wx.snowDepth > .005 : season === 'winter');
+  const lightF = (.22 + .78 * day) * (1 - cloud * .25);
+  return { d, day, dusk, sunF, moonF, season, raining, cloud, snowN, snowGround, lightF, events: windowEvents(d) };
+}
+
+// ---------- static room (drawn once) ----------
+function buildStatic() {
+  st.width = cv.width; st.height = cv.height;
+  const c = sx, r = rng(7);
+  c.setTransform(k, 0, 0, k, 0, 0);
+
+  // wall
+  c.fillStyle = lin(c, 0, 0, 0, 800, ['#24182a', '#3a2834', '#432e34']); c.fillRect(0, 0, W, 800);
+  c.fillStyle = 'rgba(255,255,255,.025)'; for (let x = 0; x < W; x += 64) c.fillRect(x, 26, 22, 774);
+  c.fillStyle = '#1b1219'; c.fillRect(0, 0, W, 26); c.fillStyle = '#4b3640'; c.fillRect(0, 26, W, 4);
+
+  // window: punch a hole so the animated sky shows through
+  c.clearRect(WX, WY, WW, WH);
+  c.fillStyle = lin(c, WX, WY, WX + WW, WY + WH, ['rgba(255,255,255,0)', 'rgba(255,255,255,.05)', 'rgba(255,255,255,0)', 'rgba(255,255,255,.035)', 'rgba(255,255,255,0)']);
+  c.fillRect(WX, WY, WW, WH);
+  c.strokeStyle = '#7d6858'; c.lineWidth = 18; c.strokeRect(WX - 9, WY - 9, WW + 18, WH + 18);
+  c.fillStyle = '#7d6858'; c.fillRect(WX + WW / 2 - 5, WY, 10, WH); c.fillRect(WX, WY + WH / 2 - 5, WW, 10);
+  c.fillStyle = '#8a7462'; c.fillRect(WX - 34, WY + WH + 8, WW + 68, 22);
+  c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(WX - 34, WY + WH + 30, WW + 68, 8);
+
+  // curtains + rod
+  for (const [x0, x1] of [[160, 300], [740, 880]]) {
+    const folds = []; for (let i = 0; i <= 8; i++) folds.push(i % 2 ? '#7a2a38' : '#4e1a25');
+    c.fillStyle = lin(c, x0, 0, x1, 0, folds);
+    c.beginPath(); c.moveTo(x0, 118); c.lineTo(x1, 118); c.lineTo(x1 + (x0 < 500 ? -10 : 14), 700); c.lineTo(x0 + (x0 < 500 ? -14 : 10), 700); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x0, 118, x1 - x0, 10);
+  }
+  c.fillStyle = '#2c2420'; c.fillRect(140, 110, 760, 9);
+  c.beginPath(); c.arc(140, 114, 11, 0, 7); c.arc(900, 114, 11, 0, 7); c.fill();
+
+  // couch under the window
+  c.fillStyle = '#26333f'; rrect(c, 250, 650, 560, 90, 26); c.fill();
+  c.fillStyle = lin(c, 0, 650, 0, 740, ['#3c5266', '#2c3d4d']); rrect(c, 262, 656, 536, 80, 22); c.fill();
+  c.fillStyle = '#2f4253'; rrect(c, 250, 715, 560, 62, 14); c.fill();
+  c.fillStyle = '#3d556a'; rrect(c, 262, 712, 265, 30, 12); c.fill(); rrect(c, 533, 712, 265, 30, 12); c.fill();
+  c.fillStyle = '#1e2a35'; rrect(c, 228, 680, 50, 100, 18); c.fill(); rrect(c, 782, 680, 50, 100, 18); c.fill();
+  c.fillStyle = '#c56a35'; c.save(); c.translate(320, 688); c.rotate(-.18); rrect(c, -36, -32, 72, 64, 16); c.fill(); c.restore();
+  c.fillStyle = '#d9b26b'; c.save(); c.translate(735, 690); c.rotate(.15); rrect(c, -32, -30, 64, 60, 16); c.fill(); c.restore();
+  c.fillStyle = '#16100c'; c.fillRect(262, 777, 12, 18); c.fillRect(786, 777, 12, 18);
+
+  // wall clock face (hands are animated)
+  c.fillStyle = '#efe6d6'; c.beginPath(); c.arc(1010, 250, 72, 0, 7); c.fill();
+  c.strokeStyle = '#4a3828'; c.lineWidth = 9; c.stroke();
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2;
+    c.lineWidth = i % 3 ? 3 : 6; c.beginPath(); c.moveTo(1010 + Math.cos(a) * 52, 250 + Math.sin(a) * 52); c.lineTo(1010 + Math.cos(a) * 62, 250 + Math.sin(a) * 62); c.stroke(); }
+
+  // wall-mounted TV over the mantel (screen is animated)
+  c.fillStyle = 'rgba(0,0,0,.35)'; rrect(c, TVX - 4, TVY + 2, TVW + 22, TVH + 22, 8); c.fill();
+  c.fillStyle = '#0c0c0f'; rrect(c, TVX - 9, TVY - 9, TVW + 18, TVH + 18, 6); c.fill();
+  c.fillStyle = '#2a2a30'; c.fillRect(TVX - 9, TVY + TVH + 6, TVW + 18, 3);
+  c.fillStyle = '#9fd0ff'; c.fillRect(TVX + TVW / 2 - 2, TVY + TVH + 4, 4, 2);
+
+  // fireplace stone surround
+  c.fillStyle = '#4a3d3a'; c.fillRect(1180, 455, 480, 345);
+  for (let y = 460; y < 800; y += 28) for (let x = 1180 + (y / 28 % 2) * 22; x < 1660; x += 44 + r() * 20) {
+    c.fillStyle = `rgba(${r() < .5 ? '255,255,255' : '0,0,0'},${.04 + r() * .06})`; rrect(c, x + 2, y + 2, 38 + r() * 14, 24, 5); c.fill(); }
+  c.fillStyle = lin(c, 0, 425, 0, 457, ['#7a5233', '#4e321e']); c.fillRect(1150, 425, 540, 32);
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(1160, 457, 520, 8);
+  archPath(c); c.fillStyle = '#0d0605'; c.fill();
+  c.save(); archPath(c); c.clip();
+  c.strokeStyle = 'rgba(120,60,40,.18)'; c.lineWidth = 2;
+  for (let y = 600; y < 800; y += 20) { c.beginPath(); c.moveTo(1290, y); c.lineTo(1550, y); c.stroke();
+    for (let x = 1290 + (y / 20 % 2) * 20; x < 1550; x += 40) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 20); c.stroke(); } }
+  c.restore();
+  c.strokeStyle = '#2e2422'; c.lineWidth = 10; archPath(c); c.stroke();
+  for (const [x, y, w, a] of [[1420, 784, 190, -.08], [1410, 790, 200, .1], [1430, 776, 150, .02]]) {
+    c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#3a2215'; rrect(c, -w / 2, -11, w, 22, 11); c.fill();
+    c.fillStyle = '#6b4a30'; c.beginPath(); c.ellipse(w / 2 - 6, 0, 7, 10, 0, 0, 7); c.fill(); c.restore(); }
+  c.fillStyle = '#5e514c'; c.fillRect(1150, 800, 540, 30); c.fillStyle = '#74655f'; c.fillRect(1150, 800, 540, 4);
+  // candles on the mantel
+  c.fillStyle = '#efe3c8'; c.fillRect(1202, 365, 16, 60); c.fillRect(1238, 383, 16, 42);
+  c.fillStyle = '#2a2a2a'; c.fillRect(1209, 357, 2, 8); c.fillRect(1245, 375, 2, 8);
+
+  // floor
+  c.fillStyle = lin(c, 0, 800, 0, 1080, ['#3d2819', '#2a1b10', '#1c120b']); c.fillRect(0, 800, W, 280);
+  c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2;
+  for (let y = 800, s = 12; y < H; y += s, s *= 1.2) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke();
+    for (let x = r() * 300; x < W; x += 220 + r() * 260) { c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + s); c.stroke(); } }
+  c.fillStyle = '#21160f'; c.fillRect(0, 786, W, 18);
+
+  // rug
+  c.fillStyle = '#5a1e22'; c.beginPath(); c.ellipse(900, 960, 640, 105, 0, 0, 7); c.fill();
+  c.strokeStyle = '#c99a5b'; c.lineWidth = 4; c.beginPath(); c.ellipse(900, 960, 605, 90, 0, 0, 7); c.stroke();
+  c.strokeStyle = 'rgba(201,154,91,.4)'; c.lineWidth = 2; c.beginPath(); c.ellipse(900, 960, 420, 58, 0, 0, 7); c.stroke();
+
+  // floor lamp
+  c.fillStyle = '#16100c'; c.beginPath(); c.ellipse(110, 800, 52, 11, 0, 0, 7); c.fill();
+  c.fillStyle = '#2b221c'; c.fillRect(106, 420, 8, 380);
+  c.fillStyle = lin(c, 0, 330, 0, 430, ['#f6dfae', '#e4b46e']);
+  c.beginPath(); c.moveTo(72, 330); c.lineTo(148, 330); c.lineTo(182, 430); c.lineTo(38, 430); c.fill();
+
+
+  // dog bed by the fire (its front lip is drawn over the dog each frame)
+  c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(BED_X, BED_Y + 8, 98, 28, 0, 0, 7); c.fill();
+  c.fillStyle = '#34506f'; c.beginPath(); c.ellipse(BED_X, BED_Y - 4, 94, 32, 0, 0, 7); c.fill();
+  c.fillStyle = '#d8c8a8'; c.beginPath(); c.ellipse(BED_X, BED_Y - 2, 76, 20, 0, 0, 7); c.fill();
+  c.fillStyle = 'rgba(0,0,0,.12)'; c.beginPath(); c.ellipse(BED_X, BED_Y - 6, 70, 14, 0, 0, 7); c.fill();
+}
+
+// ---------- outside the window ----------
+const R = rng(42);
+const stars = Array.from({ length: 60 }, () => ({ x: WX + R() * WW, y: WY + R() * WH * .6, p: R() * 6, s: .5 + R() * 2, r: .6 + R() * 1.4 }));
+const snow = Array.from({ length: 130 }, () => ({ x: WX + R() * WW, y: WY + R() * WH, r: .8 + R() * 2.2, v: 18 + R() * 45, p: R() * 6 }));
+const rain = Array.from({ length: 110 }, () => ({ x: WX + R() * WW, y: WY + R() * WH, v: 650 + R() * 300 }));
+const fallLeaves = Array.from({ length: 12 }, () => ({ x: WX + R() * WW, y: WY + R() * WH, v: 25 + R() * 30, p: R() * 6, c: R() }));
+const clouds = Array.from({ length: 7 }, () => ({ x: WX - 60 + R() * (WW + 120), y: WY + 25 + R() * 170, s: .6 + R() * .8, v: 4 + R() * 8,
+  puffs: Array.from({ length: 5 }, () => [R() * 90 - 45, R() * 24 - 12, 18 + R() * 16]) }));
+const city = []; for (let x = WX - 10; x < WX + WW; ) { const w = 30 + R() * 45, h = 50 + R() * 150, win = [];
+  for (let wy = WY + WH - h + 10; wy < WY + WH - 30; wy += 14) for (let wx = x + 6; wx < x + w - 8; wx += 11) win.push({ x: wx, y: wy, on: R() < .3 });
+  city.push({ x, w, h, win }); x += w + 2; }
+// scenery shapes (own random stream so the tree and city keep their shapes)
+const RS = rng(7), HORIZON = WY + WH - 26;
+function ridge(n, peak, valley) { // jagged mountain ridge: [x, height above the horizon]
+  const p = [];
+  for (let i = 0; i <= n; i++) p.push([WX - 30 + i * (WW + 60) / n, i % 2 ? valley[0] + RS() * (valley[1] - valley[0]) : peak[0] + RS() * (peak[1] - peak[0])]);
+  const q = []; for (let i = 0; i < p.length; i++) { q.push(p[i]); if (p[i + 1]) q.push([(p[i][0] + p[i + 1][0]) / 2 + RS() * 10 - 5, (p[i][1] + p[i + 1][1]) / 2 + RS() * 24 - 12]); }
+  return q;
+}
+const RIDGES = [ridge(9, [150, 225], [70, 120]), ridge(7, [80, 135], [30, 65])];
+const HILLS = [[46, 18, RS() * 6, 14, RS() * 6], [26, 12, RS() * 6, 8, RS() * 6]]; // base height, then two waves (amp, phase)
+const hillY = (h, x) => h[0] + h[1] * Math.sin(x / 70 + h[2]) + h[3] * Math.sin(x / 31 + h[4]);
+const HOUSE_WALL = [[214, 204, 184], [176, 158, 136], [156, 172, 188], [198, 178, 156], [150, 162, 138], [222, 214, 200]];
+const HOUSE_ROOF = [[96, 72, 62], [74, 80, 96], [118, 84, 62], [84, 70, 64]];
+const houses = [], pines = [];
+for (let x = WX - 20; x < WX + WW + 20; ) {
+  const w = 52 + RS() * 26, h = 38 + RS() * 16, rh = 18 + RS() * 10, y = HORIZON - 6 - RS() * 6;
+  houses.push({ x, w, h, rh, y, wall: HOUSE_WALL[RS() * HOUSE_WALL.length | 0], roof: HOUSE_ROOF[RS() * HOUSE_ROOF.length | 0],
+    win: [0, 1].map(i => ({ x: x + w * (.22 + i * .4), y: y - h * .62, on: RS() < .55 })) });
+  x += w + 6 + RS() * 22;
+  if (RS() < .5) { pines.push({ x: x + 4, h: 44 + RS() * 30, y: HORIZON - 4 }); x += 18; }
+}
+const FIELD_Y = HORIZON - 46; // fields: the land rises to here
+const BARN = { x: WX + 330 + RS() * 120, y: FIELD_Y + 10 }, farTrees = Array.from({ length: 9 }, () => ({ x: WX + RS() * WW, r: 6 + RS() * 7 }));
+const bales = Array.from({ length: 6 }, () => ({ x: WX + 40 + RS() * (WW - 80), y: FIELD_Y + 16 + RS() * 22 }));
+const FIELD = { spring: [[124, 170, 92], [104, 152, 78]], summer: [[148, 176, 78], [196, 180, 92]], autumn: [[204, 172, 96], [170, 132, 72]], winter: [[132, 114, 90], [116, 100, 80]] };
+const FENCE_TOP = HORIZON - 16, FENCE_BASE = HORIZON + 8;
+
+// the tree outside: branch segments [x1,y1,x2,y2,width,depth] and foliage blobs at the tips
+const branches = [], blobs = [];
+(function grow(x, y, a, len, w, d) {
+  const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len; branches.push([x, y, x2, y2, w, d]);
+  if (d >= 3) blobs.push([x2, y2, 14 + R() * 16, R()]);
+  if (d >= 6) return;
+  grow(x2, y2, a - .3 - R() * .35, len * (.68 + R() * .12), w * .68, d + 1);
+  grow(x2, y2, a + .3 + R() * .35, len * (.68 + R() * .12), w * .68, d + 1);
+})(WX + 115, WY + WH - 18, -Math.PI / 2, 110, 16, 0);
+const FOLIAGE = { spring: [[143, 207, 106], [118, 188, 88]], summer: [[63, 138, 58], [87, 162, 74], [50, 115, 48]], autumn: [[217, 130, 43], [184, 69, 42], [227, 178, 60]] };
+const GROUND = { spring: [95, 154, 72], summer: [79, 138, 58], autumn: [138, 106, 58], winter: [110, 100, 80] };
+const SKY_N = ['#081028', '#162250', '#3a2e62'].map(hex), SKY_D = ['#3d7fd0', '#7db6ea', '#cfe5f5'].map(hex),
+  SKY_DUSK = ['#2a2f6b', '#c4607a', '#f2a65a'].map(hex), GRAY_N = ['#12161e', '#1a1f29', '#252a34'].map(hex), GRAY_D = ['#7d8896', '#9aa4b0', '#b9c0c8'].map(hex);
+
+// sun and moon cross the right part of the window so the tree on the left doesn't hide them
+const arcPos = f => [WX + WW * .6 + f * (WW * .4 - 45),WY + WH * .7 - Math.sin(f * Math.PI) * WH * .55];
+
+function sky(c, t, dt, e) {
+  c.save(); c.beginPath(); c.rect(WX, WY, WW, WH); c.clip();
+  const stops = SKY_N.map((n, i) => { let s = mix(n, SKY_D[i], e.day); s = mix(s, mix(GRAY_N[i], GRAY_D[i], e.day), e.cloud * .8);
+    return mix(s, SKY_DUSK[i], e.dusk * .75 * (1 - e.cloud * .6)); });
+  c.fillStyle = lin(c, 0, WY, 0, WY + WH, stops.map(s => rgb(s))); c.fillRect(WX, WY, WW, WH);
+
+  const starA = (1 - e.day) * (1 - e.cloud);
+  if (starA > .02) { c.fillStyle = '#fff'; for (const s of stars) { c.globalAlpha = starA * (.3 + .7 * Math.abs(Math.sin(t * s.s + s.p))); c.fillRect(s.x, s.y, s.r, s.r); } c.globalAlpha = 1; }
+  const clear = 1 - e.cloud * .85;
+  if (e.sunF >= 0 && e.sunF <= 1) { const [x, y] = arcPos(e.sunF);
+    c.fillStyle = rad(c, x, y, 150, [`rgba(255,240,190,${.55 * clear})`, 'rgba(255,240,190,0)']); c.fillRect(x - 150, y - 150, 300, 300);
+    c.fillStyle = rgb(mix([255, 246, 210], [255, 170, 90], e.dusk), clear); c.beginPath(); c.arc(x, y, 30, 0, 7); c.fill(); }
+  if (e.moonF >= 0 && e.moonF <= 1) { const [x, y] = arcPos(e.moonF), a = clear * (1 - e.day);
+    c.fillStyle = rad(c, x, y, 120, [`rgba(255,245,210,${.35 * a})`, 'rgba(255,245,210,0)']); c.fillRect(x - 120, y - 120, 240, 240);
+    c.fillStyle = `rgba(244,239,216,${a})`; c.beginPath(); c.arc(x, y, 32, 0, 7); c.fill();
+    c.fillStyle = `rgba(180,170,140,${.35 * a})`; c.beginPath(); c.arc(x - 10, y - 7, 7, 0, 7); c.arc(x + 10, y + 11, 5, 0, 7); c.fill(); }
+
+  const cc = mix(mix(mix([45, 50, 70], [255, 255, 255], e.day), [250, 170, 150], e.dusk * .5), [150, 155, 165], e.cloud * .5 * e.day);
+  c.fillStyle = rgb(cc, .8);
+  for (let i = 0; i < Math.round(1 + e.cloud * 6); i++) { const cl = clouds[i];
+    cl.x += cl.v * dt; if (cl.x > WX + WW + 90) cl.x = WX - 90;
+    c.beginPath(); for (const [px, py, pr] of cl.puffs) { c.moveTo(cl.x + px * cl.s + pr * cl.s, cl.y + py * cl.s); c.arc(cl.x + px * cl.s, cl.y + py * cl.s, pr * cl.s, 0, 7); } c.fill(); }
+
+  // holiday scenes in the sky (fireworks only once it's dark)
+  if (e.events.has('fireworks') && e.day < .35) fireworks(c, t, dt);
+  if (e.events.has('santa')) santaFly(c, t, e.day < .5);
+
+  const lf = e.lightF;
+  scenery(c, e, lf);
+  c.fillStyle = rgb(shade(e.snowGround ? [232, 238, 246] : GROUND[e.season], lf)); c.fillRect(WX, WY + WH - 26, WW, 26);
+  fence(c, e, lf);
+
+  // tree
+  c.strokeStyle = rgb(shade([74, 52, 36], lf)); c.lineCap = 'round';
+  for (const [x1, y1, x2, y2, w] of branches) { c.lineWidth = w; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); }
+  if (e.season === 'winter') {
+    if (e.snowGround) { c.strokeStyle = rgb(shade([240, 245, 250], lf));
+      for (const [x1, y1, x2, y2, w, d] of branches) if (d < 6) { c.lineWidth = w * .45; c.beginPath(); c.moveTo(x1, y1 - w * .35); c.lineTo(x2, y2 - w * .35); c.stroke(); } }
+  } else {
+    const pal = FOLIAGE[e.season];
+    for (const [x, y, r, ci] of blobs) { c.fillStyle = rgb(shade(pal[ci * pal.length | 0], lf), .93); c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    if (e.season === 'spring') { c.fillStyle = rgb(shade([246, 182, 207], lf));
+      for (const [x, y, r, ci] of blobs) if (ci < .5) { c.beginPath(); c.arc(x + r * .3, y - r * .2, 3.5, 0, 7); c.arc(x - r * .4, y + r * .3, 3, 0, 7); c.fill(); } }
+  }
+
+  // the dog playing in the yard
+  if (dog.where === 'yard') {
+    drawBall(c, yardBall);
+    c.save(); c.translate(dog.x, dog.y); c.scale(dog.dir * YARD_S, YARD_S); dogStanding(c, t); c.restore();
+  }
+  if (e.day > .3 && e.events.has('turkey')) turkeyYard(c, t, dt);
+  if (e.day > .3 && e.events.has('bunny')) bunnyYard(c, t, dt);
+  // shrub at the foot of the tree (the bunny/turkey hides behind it)
+  c.fillStyle = rgb(shade([46, 92, 54], lf)); c.beginPath();
+  for (const [dx, dy, r] of BUSH) { c.moveTo(TREE_X + dx + r, YARD_Y + dy); c.arc(TREE_X + dx, YARD_Y + dy, r, 0, 7); } c.fill();
+  if (e.snowGround) { c.fillStyle = rgb(shade([240, 245, 250], lf)); c.beginPath();
+    for (const [dx, dy, r] of BUSH) if (dy < -5) { c.moveTo(TREE_X + dx + r * .8, YARD_Y + dy - r * .55); c.ellipse(TREE_X + dx, YARD_Y + dy - r * .55, r * .8, r * .35, 0, 0, 7); } c.fill(); }
+
+  // weather
+  if (e.snowN) { c.fillStyle = 'rgba(255,255,255,.85)';
+    for (let i = 0; i < e.snowN; i++) { const f = snow[i]; f.y += f.v * dt; if (f.y > WY + WH) { f.y = WY - 4; f.x = WX + R() * WW; }
+      c.beginPath(); c.arc(f.x + Math.sin(t * .8 + f.p) * 8, f.y, f.r, 0, 7); c.fill(); } }
+  if (e.raining) { c.strokeStyle = `rgba(190,205,235,${.35 + .25 * e.day})`; c.lineWidth = 1.3; c.beginPath();
+    for (const d of rain) { d.y += d.v * dt; d.x -= d.v * dt * .12; if (d.y > WY + WH) { d.y = WY - 20; d.x = WX + R() * (WW + 80); }
+      c.moveTo(d.x, d.y); c.lineTo(d.x + 2, d.y - 16); } c.stroke(); }
+  if (e.season === 'autumn' && !e.raining) { const pal = FOLIAGE.autumn;
+    for (const l of fallLeaves) { l.y += l.v * dt; if (l.y > WY + WH) { l.y = WY - 10; l.x = WX + R() * WW; }
+      c.fillStyle = rgb(shade(pal[l.c * 3 | 0], lf)); c.beginPath(); c.ellipse(l.x + Math.sin(t + l.p) * 22, l.y, 5, 2.5, t * 2 + l.p, 0, 7); c.fill(); } }
+  c.restore();
+}
+
+// ---------- what's outside: far (mountains / hills) then near (city / suburbs / fields) ----------
+function scenery(c, e, lf) {
+  const base = scene.near === 'fields' ? FIELD_Y + 4 : HORIZON, snowy = e.snowGround, lit = `rgba(255,210,122,${.85 * (1 - e.day * .9)})`;
+  if (scene.far === 'mountains') RIDGES.forEach((rg, i) => {
+    const col = i ? mix([20, 24, 42], [98, 110, 136], e.day) : mix([30, 36, 60], [138, 150, 176], e.day);
+    c.save(); c.beginPath(); c.moveTo(WX - 30, base);
+    for (const [x, h] of rg) c.lineTo(x, base - h);
+    c.lineTo(WX + WW + 30, base); c.closePath(); c.fillStyle = rgb(col); c.fill();
+    if (!i || snowy || e.season === 'winter') { // snow on the peaks: the far range most of the year
+      c.clip(); c.fillStyle = rgb(mix(col, [250, 252, 255], .55 + .3 * e.day)); c.beginPath(); c.moveTo(WX - 30, WY);
+      for (const [x, h] of rg) c.lineTo(x, base - (i ? 105 : 175) + Math.sin(x * .7) * 8); c.lineTo(WX + WW + 30, WY); c.fill(); }
+    c.restore(); });
+  if (scene.far === 'hills') HILLS.forEach((h, i) => {
+    const g = snowy ? [214, 222, 234] : GROUND[e.season];
+    c.fillStyle = rgb(shade(mix(g, [120, 140, 170], i ? .15 : .4), lf * (i ? .85 : .95))); c.beginPath(); c.moveTo(WX, base);
+    for (let x = WX; x <= WX + WW; x += 8) c.lineTo(x, base - hillY(h, x)); c.lineTo(WX + WW, base); c.fill(); });
+
+  if (scene.near === 'city') {
+    for (const b of city) { c.fillStyle = rgb(mix([12, 15, 34], [96, 110, 140], e.day * .8)); c.fillRect(b.x, WY + WH - b.h, b.w, b.h);
+      c.fillStyle = lit; for (const w of b.win) { if (R() < .0004) w.on = !w.on; if (w.on) c.fillRect(w.x, w.y, 5, 7); } }
+  } else if (scene.near === 'suburbs') {
+    c.fillStyle = rgb(shade(snowy ? [220, 228, 238] : mix(GROUND[e.season], [90, 110, 90], .3), lf * .9)); c.fillRect(WX, HORIZON - 14, WW, 14);
+    for (const p of pines) pine(c, p.x, p.y, p.h, lf, snowy);
+    for (const hs of houses) {
+      c.fillStyle = rgb(shade(hs.wall, lf)); c.fillRect(hs.x, hs.y - hs.h, hs.w, hs.h);
+      c.fillStyle = rgb(shade(hs.roof, lf)); c.beginPath(); c.moveTo(hs.x - 5, hs.y - hs.h); c.lineTo(hs.x + hs.w / 2, hs.y - hs.h - hs.rh); c.lineTo(hs.x + hs.w + 5, hs.y - hs.h); c.fill();
+      if (snowy) { c.fillStyle = rgb(shade([240, 245, 250], lf)); c.beginPath(); c.moveTo(hs.x - 2, hs.y - hs.h - 2); c.lineTo(hs.x + hs.w / 2, hs.y - hs.h - hs.rh); c.lineTo(hs.x + hs.w + 2, hs.y - hs.h - 2); c.lineTo(hs.x + hs.w / 2, hs.y - hs.h - hs.rh + 6); c.fill(); }
+      for (const w of hs.win) { c.fillStyle = rgb(shade([70, 82, 98], lf)); c.fillRect(w.x, w.y, 9, 9);
+        if (R() < .0003) w.on = !w.on; if (w.on) { c.fillStyle = lit; c.fillRect(w.x, w.y, 9, 9); } }
+      c.fillStyle = rgb(shade(mix(hs.roof, [60, 40, 30], .4), lf)); c.fillRect(hs.x + hs.w * .44, hs.y - 15, 8, 15); // door
+    }
+  } else {
+    const pal = FIELD[snowy ? 'winter' : e.season];
+    for (let y = FIELD_Y, i = 0; y < HORIZON; i++) { const hgt = 2 + i * 1.3; // furrows, wider as they come closer
+      c.fillStyle = rgb(shade(snowy ? (i % 2 ? [226, 232, 242] : [214, 222, 234]) : pal[i % 2], lf)); c.fillRect(WX, y, WW, hgt + 1); y += hgt; }
+    c.fillStyle = rgb(shade([38, 62, 40], lf));
+    for (const tr of farTrees) { c.beginPath(); c.arc(tr.x, FIELD_Y - tr.r * .6, tr.r, 0, 7); c.fill(); }
+    barn(c, BARN.x, BARN.y, lf, snowy, lit);
+    if (!snowy && (e.season === 'summer' || e.season === 'autumn')) { c.fillStyle = rgb(shade([206, 170, 84], lf));
+      for (const b of bales) { c.beginPath(); c.arc(b.x, b.y, 5 + (b.y - FIELD_Y) * .12, 0, 7); c.fill(); } }
+  }
+}
+function pine(c, x, y, h, lf, snowy) {
+  c.fillStyle = rgb(shade([66, 48, 34], lf)); c.fillRect(x - 2, y - 8, 4, 8);
+  for (let i = 0; i < 3; i++) { const w = h * (.42 - i * .1), ty = y - 6 - i * h * .26;
+    c.fillStyle = rgb(shade([38, 82, 56], lf)); c.beginPath(); c.moveTo(x - w, ty); c.lineTo(x, ty - h * .42); c.lineTo(x + w, ty); c.fill();
+    if (snowy) { c.fillStyle = rgb(shade([236, 242, 250], lf)); c.beginPath(); c.moveTo(x - w * .4, ty - h * .26); c.lineTo(x, ty - h * .42); c.lineTo(x + w * .4, ty - h * .26); c.fill(); } }
+}
+function barn(c, x, y, lf, snowy, lit) {
+  c.fillStyle = rgb(shade([176, 180, 186], lf)); c.fillRect(x + 50, y - 46, 16, 46); // silo
+  c.beginPath(); c.arc(x + 58, y - 46, 8, Math.PI, 0); c.fill();
+  c.fillStyle = rgb(shade([158, 44, 36], lf)); c.fillRect(x, y - 30, 46, 30);
+  c.beginPath(); c.moveTo(x - 4, y - 30); c.lineTo(x + 8, y - 44); c.lineTo(x + 38, y - 44); c.lineTo(x + 50, y - 30); c.fill();
+  if (snowy) { c.fillStyle = rgb(shade([240, 245, 250], lf)); c.fillRect(x + 6, y - 46, 34, 4); }
+  c.strokeStyle = rgb(shade([236, 230, 220], lf)); c.lineWidth = 1.5; c.strokeRect(x + 16, y - 18, 14, 18);
+  c.beginPath(); c.moveTo(x + 16, y - 18); c.lineTo(x + 30, y); c.moveTo(x + 30, y - 18); c.lineTo(x + 16, y); c.stroke();
+  c.fillStyle = lit; c.fillRect(x + 20, y - 27, 6, 5); // hayloft light at night
+}
+// picket fence along the back of the yard
+function fence(c, e, lf) {
+  const col = rgb(shade([232, 226, 214], lf)), dark = rgb(shade([176, 168, 154], lf));
+  c.fillStyle = dark; c.fillRect(WX, FENCE_TOP + 7, WW, 3); c.fillRect(WX, FENCE_BASE - 9, WW, 3); // rails
+  c.fillStyle = col;
+  for (let x = WX + 2; x < WX + WW; x += 11) { c.beginPath(); c.moveTo(x, FENCE_BASE); c.lineTo(x, FENCE_TOP + 3); c.lineTo(x + 3.5, FENCE_TOP); c.lineTo(x + 7, FENCE_TOP + 3); c.lineTo(x + 7, FENCE_BASE); c.fill(); }
+  if (e.snowGround) { c.fillStyle = rgb(shade([246, 249, 252], lf)); for (let x = WX + 2; x < WX + WW; x += 11) c.fillRect(x - .5, FENCE_TOP - 1.5, 8, 3); }
+}
+
+// ---------- holiday scenes in the window ----------
+const FW_COLS = ['255,80,80', '255,215,90', '120,180,255', '150,255,160', '255,140,230', '255,255,255'];
+const fw = { next: 0, rockets: [], sparks: [], flashes: [] };
+function fireworks(c, t, dt) {
+  if (t > fw.next) { fw.next = t + rand(.6, 2.2);
+    fw.rockets.push({ x: rand(WX + 60, WX + WW - 60), y: WY + WH - 40, ty: rand(WY + 50, WY + 210), v: rand(260, 340), col: FW_COLS[R() * 6 | 0] }); }
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (const f of fw.flashes) { c.fillStyle = rad(c, f.x, f.y, 150, [`rgba(${f.col},${.22 * f.a})`, 'rgba(0,0,0,0)']); c.fillRect(f.x - 150, f.y - 150, 300, 300); f.a -= dt * 2; }
+  fw.flashes = fw.flashes.filter(f => f.a > 0);
+  for (const r of fw.rockets) {
+    r.y -= r.v * dt; c.fillStyle = 'rgba(255,220,160,.9)'; c.fillRect(r.x - 1, r.y, 2, 7);
+    if (r.y <= r.ty) { r.done = true; fw.flashes.push({ x: r.x, y: r.y, a: 1, col: r.col });
+      for (let i = 0; i < 70; i++) { const a = i / 70 * Math.PI * 2, s = rand(90, 170); fw.sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col: r.col }); } }
+  }
+  fw.rockets = fw.rockets.filter(r => !r.done);
+  c.lineCap = 'round';
+  for (const s of fw.sparks) { s.vy += 55 * dt; s.vx *= 1 - dt * .9; s.vy *= 1 - dt * .9; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt * .6;
+    const a = Math.max(0, s.life);
+    c.strokeStyle = `rgba(${s.col},${a})`; c.lineWidth = 3.5;
+    c.beginPath(); c.moveTo(s.x - s.vx * .09, s.y - s.vy * .09); c.lineTo(s.x, s.y); c.stroke(); // short trail
+    c.fillStyle = `rgba(255,255,255,${a * .8})`; c.fillRect(s.x - 1.5, s.y - 1.5, 3, 3); }
+  fw.sparks = fw.sparks.filter(s => s.life > 0);
+  c.restore();
+}
+
+// Santa's sleigh crosses the sky every 1-3 minutes
+const santa = { next: 3, start: -1, dir: -1, y: 0 };
+function reindeer(c, x, t, i, nose) {
+  const y = Math.sin(t * 9 + i) * 3, g = Math.sin(t * 12 + i);
+  c.save(); c.translate(x, y);
+  c.strokeStyle = '#6a4428'; c.lineWidth = 4; c.lineCap = 'round';
+  for (const [lx, ph] of [[-16, 0], [-10, 2], [12, 1], [18, 3]]) { const a = Math.sin(t * 12 + i + ph) * .7;
+    c.beginPath(); c.moveTo(lx, 4); c.lineTo(lx + Math.sin(a) * 16, 4 + Math.cos(a) * 16); c.stroke(); }
+  c.fillStyle = '#8a5a34'; c.beginPath(); c.ellipse(0, 0, 25, 11, -.08, 0, 7); c.fill();
+  c.strokeStyle = '#8a5a34'; c.lineWidth = 7; c.beginPath(); c.moveTo(18, -4); c.lineTo(28, -18 + g); c.stroke();
+  c.beginPath(); c.ellipse(32, -20 + g, 9, 6, .3, 0, 7); c.fill();
+  c.strokeStyle = '#d8c09a'; c.lineWidth = 2.2; c.beginPath();
+  c.moveTo(28, -25 + g); c.lineTo(22, -40 + g); c.moveTo(25, -33 + g); c.lineTo(17, -36 + g); c.moveTo(31, -25 + g); c.lineTo(33, -41 + g); c.moveTo(32, -34 + g); c.lineTo(39, -38 + g); c.stroke();
+  if (nose) { glow(c, 41, -18 + g, 16, 'rgba(255,60,60,.6)'); c.fillStyle = '#ff3b3b'; } else c.fillStyle = '#2a1a10';
+  c.beginPath(); c.arc(40, -18 + g, 3.2, 0, 7); c.fill();
+  c.restore();
+}
+function sleigh(c, t, night) {
+  c.strokeStyle = 'rgba(200,170,120,.8)'; c.lineWidth = 2; c.beginPath(); c.moveTo(40, -12); c.lineTo(305, -6); c.stroke();
+  for (let i = 0; i < 3; i++) reindeer(c, 130 + i * 85, t, i, i === 2 && night);
+  c.fillStyle = '#6a3a1c'; c.beginPath(); c.arc(-36, -38, 17, 0, 7); c.fill(); // gift sack
+  c.fillStyle = '#c4262e'; c.beginPath(); c.arc(-12, -38, 15, 0, 7); c.fill(); // santa
+  c.fillStyle = '#f1d3b5'; c.beginPath(); c.arc(-6, -58, 8, 0, 7); c.fill();
+  c.fillStyle = '#f4f4f4'; c.beginPath(); c.arc(-2, -52, 8, 0, 7); c.fill();
+  c.fillStyle = '#c4262e'; c.beginPath(); c.moveTo(-14, -62); c.lineTo(2, -64); c.lineTo(-14, -80); c.fill();
+  c.fillStyle = '#f4f4f4'; c.beginPath(); c.arc(-15, -80, 3.5, 0, 7); c.fill(); c.fillRect(-15, -66, 18, 4);
+  c.strokeStyle = '#c4262e'; c.lineWidth = 5; c.beginPath(); c.moveTo(-4, -44); c.lineTo(8, -60 + Math.sin(t * 6) * 5); c.stroke(); // waving
+  c.fillStyle = '#b3202a'; c.beginPath(); c.moveTo(-58, -34); c.quadraticCurveTo(-66, 8, -28, 8); c.lineTo(34, 8); c.quadraticCurveTo(52, 4, 50, -22); c.lineTo(36, -20); c.lineTo(30, -6); c.lineTo(-40, -6); c.lineTo(-44, -34); c.fill();
+  c.strokeStyle = '#e0b84a'; c.lineWidth = 3; c.beginPath(); c.moveTo(-62, 18); c.lineTo(42, 18); c.quadraticCurveTo(62, 18, 58, 2); c.stroke();
+  c.beginPath(); c.moveTo(-30, 8); c.lineTo(-30, 18); c.moveTo(20, 8); c.lineTo(20, 18); c.stroke();
+}
+function santaFly(c, t, night) {
+  if (santa.start < 0 && t > santa.next) Object.assign(santa, { start: t, dir: R() < .5 ? -1 : 1, y: rand(WY + 70, WY + 190) });
+  if (santa.start < 0) return;
+  const k = (t - santa.start) / 9;
+  if (k > 1) { santa.start = -1; santa.next = t + rand(60, 180); return; }
+  const span = WW + 520, x = santa.dir > 0 ? WX - 260 + k * span : WX + WW + 260 - k * span;
+  c.save(); c.translate(x, santa.y + Math.sin(k * Math.PI * 3) * 10 - k * 20); c.scale(santa.dir * .5, .5); sleigh(c, t, night); c.restore();
+}
+
+// The chase: the bunny/turkey runs across the window with the dog behind it, 3 times (they turn around out of view),
+// then it ducks behind the bush at the foot of the tree. The dog runs on, stops in the right pane, looks both ways and
+// goes inside. A few seconds later the critter peeks out, looks around and wanders off; it's back 10-20 minutes later.
+const TREE_X = WX + 115, LOOK_X = WX + WW * .75, EDGE = 40, PEEK = 30;
+const BUSH = [[-22, -8, 14], [0, -14, 18], [22, -8, 14], [-10, -3, 12], [12, -3, 12]];
+const chase = { on: false, pass: 0, dir: 1 };
+// While the dog is heading out or in the yard, the bunny/turkey keeps to the right of FAR_X and the dog plays ball
+// left of BALL_MAX, so they never overlap before the chase.
+const FAR_X = WX + WW * .6, BALL_MAX = WX + WW * .4;
+const dogOut = () => dog.where === 'yard' || dog.goingOut;
+const outOfView = x => x < WX - EDGE || x > WX + WW + EDGE;
+const gone = (cr, t) => { cr.state = 'gone'; cr.backAt = t + rand(10, 20) * 60 / TIME_SPEED; return null; };
+// critter states: roam, flee, hide, peek, leave, gone. Returns null = not drawn, 'roam' = its own wandering,
+// otherwise the speed to move at in cr.dir (0 = standing, looking around).
+function critterChase(cr, t, fast, slow) {
+  if (cr.state === 'gone') { if (t < cr.backAt) return null;
+    cr.state = 'roam'; cr.dir = dogOut() || R() < .5 ? -1 : 1; cr.x = cr.dir > 0 ? WX - 30 : WX + WW + 30; }
+  if (cr.state === 'roam') return 'roam';
+  if (cr.state === 'flee') {
+    if (chase.on) cr.dir = chase.dir;
+    if (chase.on && chase.pass === 2 && (cr.x - TREE_X) * cr.dir >= 0) { cr.x = TREE_X; cr.state = 'hide'; cr.peekAt = 0; return null; }
+    if (!outOfView(cr.x)) return fast;
+    if (!chase.on) return gone(cr, t);
+    cr.x = cr.x < WX ? WX - EDGE - 1 : WX + WW + EDGE + 1;
+    return (cr.x - WX - WW / 2) * cr.dir > 0 ? null : fast; // waits just out of view until the dog turns them around
+  }
+  if (cr.state === 'hide') {
+    if (dog.where === 'yard') return null;
+    if (!cr.peekAt) cr.peekAt = t + rand(2, 4);
+    if (t > cr.peekAt) Object.assign(cr, { state: 'peek', side: R() < .5 ? -1 : 1, lookT: 0 });
+    return null;
+  }
+  if (cr.state === 'peek') {
+    if (Math.abs(cr.x - TREE_X) < PEEK) { cr.dir = cr.side; return slow; }
+    if (!cr.lookT) cr.lookT = t;
+    const k = t - cr.lookT; cr.dir = cr.side * (Math.floor(k / .8) % 2 ? -1 : 1);
+    if (k > 2.4) { cr.state = 'leave'; cr.dir = cr.side; }
+    return 0;
+  }
+  return outOfView(cr.x) ? gone(cr, t) : slow; // leave
+}
+
+// turkey wandering and pecking in the yard
+const turkey = { x: WX + WW * .7, dir: -1, tx: WX + WW * .45, peck: 0, state: 'roam' };
+function turkeyYard(c, t, dt) {
+  const k = turkey, mv = critterChase(k, t, 200, 22);
+  if (mv === null) return;
+  const roam = mv === 'roam', running = !roam && mv >= 100;
+  if (!roam) { k.peck = 0; k.tx = k.x; k.x += k.dir * mv * dt; }
+  else {
+    const lo = dogOut() ? FAR_X + 20 : WX + 60;
+    if (k.tx < lo - 20 || k.tx > WX + WW - 30) k.tx = rand(lo, WX + WW - 40); // just came back in, or the dog came out
+    const dx = k.tx - k.x;
+    if (k.peck > 0 && !(dogOut() && k.x < FAR_X)) { k.peck -= dt; if (k.peck <= 0) k.tx = rand(lo, WX + WW - 40); }
+    else if (Math.abs(dx) < 2) k.peck = rand(2, 5);
+    else { k.peck = 0; k.dir = Math.sign(dx); k.x += k.dir * (dogOut() && k.x < FAR_X ? 40 : 16) * dt; }
+  }
+  const walking = k.peck <= 0 && mv !== 0, pk = k.peck > 0 ? Math.max(0, Math.sin(t * 7)) : 0, step = walking ? Math.sin(t * (running ? 20 : 8)) : 0;
+  c.save(); c.translate(k.x, YARD_Y); c.scale(k.dir * .45, .45);
+  c.strokeStyle = '#d08a2a'; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(-4, -14); c.lineTo(-4 + step * 5, 0); c.moveTo(6, -14); c.lineTo(6 - step * 5, 0); c.stroke();
+  for (const [r, col] of [[44, '#5a3a1e'], [38, '#c98a3e'], [32, '#6e4524'], [26, '#e3c48e']]) { c.fillStyle = col; c.beginPath(); c.arc(-12, -34, r, Math.PI * 1.05, Math.PI * 1.95); c.lineTo(-12, -34); c.fill(); }
+  c.fillStyle = '#4a2e1a'; c.beginPath(); c.ellipse(0, -26, 24, 17, 0, 0, 7); c.fill();
+  c.fillStyle = '#6e4a2e'; c.beginPath(); c.ellipse(-2, -26, 14, 10, -.2, 0, 7); c.fill();
+  const hx = 24 + pk * 6, hy = -46 + pk * 30;
+  c.strokeStyle = '#6a4a3a'; c.lineWidth = 6; c.beginPath(); c.moveTo(16, -32); c.lineTo(hx, hy); c.stroke();
+  c.fillStyle = '#9fb0c4'; c.beginPath(); c.arc(hx, hy, 6, 0, 7); c.fill();
+  c.fillStyle = '#e0b030'; c.beginPath(); c.moveTo(hx + 5, hy - 2); c.lineTo(hx + 12, hy + 1); c.lineTo(hx + 5, hy + 3); c.fill();
+  c.fillStyle = '#d23a2e'; c.beginPath(); c.ellipse(hx + 4, hy + 8, 2.5, 5, 0, 0, 7); c.fill();
+  c.fillStyle = '#111'; c.beginPath(); c.arc(hx + 1, hy - 2, 1.4, 0, 7); c.fill();
+  c.restore();
+}
+
+// bunny hopping around the yard
+const bunny = { x: WX + WW * .35, dir: 1, hopK: 1, hops: 0, rest: 0, state: 'roam' };
+function bunnyYard(c, t, dt) {
+  const b = bunny, mv = critterChase(b, t, 190, 50);
+  if (mv === null) return;
+  const roam = mv === 'roam', speed = roam ? 50 : mv;
+  if (!roam) { b.hops = 0; b.rest = 0; if (mv && b.hopK >= 1) b.hopK = 0; } // back-to-back hops while it's on the move
+  if (b.hopK < 1) { b.hopK = Math.min(1, b.hopK + dt / (speed >= 100 ? .22 : .45)); b.x += b.dir * speed * dt; }
+  else if (!roam) { /* sitting still, looking around */ }
+  else if (dogOut() && b.x < FAR_X) { b.dir = 1; b.hopK = 0; } // the dog's coming: hop over to the far side
+  else if (b.hops > 0) { if (dogOut() && b.x + b.dir * 25 < FAR_X) b.dir = 1; b.hops--; b.hopK = 0; }
+  else if (b.rest > 0) b.rest -= dt;
+  else { b.hops = 2 + (R() * 4 | 0); b.rest = rand(1, 3);
+    b.dir = b.x < WX + 90 ? 1 : b.x > WX + WW - 70 ? -1 : R() < .4 ? -b.dir : b.dir; }
+  const hop = b.hopK < 1, lift = hop ? Math.sin(b.hopK * Math.PI) * 14 : 0, ear = !hop && t % 4 < .2 ? .25 : 0;
+  c.save(); c.translate(b.x, YARD_Y - lift); c.scale(b.dir, 1);
+  c.fillStyle = '#b89a7a';
+  c.beginPath(); c.ellipse(0, -10, hop ? 14 : 12, hop ? 8 : 10, hop ? -.2 : 0, 0, 7); c.fill();
+  c.beginPath(); c.arc(11, -17, 7, 0, 7); c.fill();
+  c.save(); c.translate(9, -22); c.rotate(-.25 - ear); c.beginPath(); c.ellipse(0, -8, 2.6, 8, 0, 0, 7); c.fill(); c.restore();
+  c.save(); c.translate(12, -22); c.rotate(.05); c.beginPath(); c.ellipse(0, -8, 2.6, 8, 0, 0, 7); c.fill(); c.restore();
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(-12, -12, 4, 0, 7); c.fill();
+  c.fillStyle = '#222'; c.beginPath(); c.arc(14, -18, 1.3, 0, 7); c.fill();
+  c.restore();
+}
+
+// ---------- inside the room ----------
+const embers = Array.from({ length: 26 }, () => ({ life: R() }));
+const motes = Array.from({ length: 30 }, () => ({ x: 40 + R() * 500, y: 300 + R() * 480, p: R() * 6, a: .1 + R() * .25 }));
+
+function tongue(c, bx, base, w, h, sway) {
+  c.beginPath(); c.moveTo(bx - w / 2, base);
+  c.bezierCurveTo(bx - w / 2, base - h * .5, bx + sway - w * .15, base - h * .75, bx + sway, base - h);
+  c.bezierCurveTo(bx + sway + w * .15, base - h * .75, bx + w / 2, base - h * .5, bx + w / 2, base); c.fill();
+}
+
+// Fire and candles: now and then in daytime they go out; after dark they're relit.
+// level 1 = burning, 0 = out; it eases toward target (the fire dies down over ~25 s, a candle is blown out at once).
+const flame = (outMins, relightMins, fade, grow) => ({ level: 1, target: 1, outMins, relightMins, fade, grow, outAt: -99, litAt: -99 });
+const flames = { fire: flame(90, 5, 1 / 25, 1 / 6), c1: flame(60, 3, 4, 2), c2: flame(60, 3, 4, 2) };
+function updateFlames(t, dt, e) {
+  for (const f of Object.values(flames)) {
+    const per = dt * TIME_SPEED / 60; // minutes of schedule that passed this frame
+    if (Q.get('fire') === 'out') { if (f.target) { f.target = 0; f.outAt = t; } }
+    else if (f.target === 1 && e.day > .6 && R() < per / f.outMins) { f.target = 0; f.outAt = t; } // ~once per outMins of daylight
+    else if (f.target === 0 && e.day < .4 && R() < per / f.relightMins) { f.target = 1; f.litAt = t; } // relit a few min after dark
+    f.level = f.target ? Math.min(1, f.level + dt * f.grow) : Math.max(0, f.level - dt * f.fade);
+  }
+}
+const smoke = [];
+function fire(c, t, dt) {
+  const L0 = flames.fire.level, base = 788;
+  // smoke curls up the chimney while the fire is low
+  if (L0 < .6 && R() < dt * 5) smoke.push({ x: 1380 + R() * 80, y: 780, r: 5, a: .22 * (1 - L0), p: R() * 6 });
+  c.save(); archPath(c); c.clip();
+  for (const s of smoke) { s.y -= 28 * dt; s.r += 5 * dt; s.a -= .035 * dt; c.fillStyle = `rgba(150,150,160,${Math.max(0, s.a)})`;
+    c.beginPath(); c.arc(s.x + Math.sin(t + s.p) * 10, s.y, s.r, 0, 7); c.fill(); }
+  c.globalCompositeOperation = 'lighter';
+  // glowing embers on the logs
+  const ember = .7 + .3 * Math.sin(t * 1.3);
+  c.fillStyle = rad(c, 1420, 786, 110, [`rgba(255,90,30,${.35 * ember * (1 - L0 * .5)})`, 'rgba(255,60,20,0)']); c.fillRect(1300, 680, 240, 120);
+  if (t - flames.fire.litAt < .8) { const k = 1 - (t - flames.fire.litAt) / .8; c.fillStyle = rad(c, 1420, 770, 90, [`rgba(255,230,150,${.8 * k})`, 'rgba(255,200,100,0)']); c.fillRect(1330, 680, 180, 180); }
+  if (L0 > .02) {
+    c.fillStyle = rad(c, 1420, base, 160, [`rgba(255,140,40,${.55 * L0})`, 'rgba(255,80,20,0)']); c.fillRect(1290, 620, 260, 180);
+    const layers = [{ n: 5, w: 76, h: 185, a: 'rgba(255,70,20,', o: .5 }, { n: 6, w: 52, h: 145, a: 'rgba(255,140,30,', o: .6 }, { n: 5, w: 30, h: 95, a: 'rgba(255,230,140,', o: .75 }];
+    layers.forEach((L, li) => { for (let i = 0; i < L.n; i++) {
+      const seed = i * 7.3 + li * 13, bx = 1335 + (i + .5) * (170 / L.n) + nz(t * 1.3 + seed) * 8;
+      const h = L.h * L0 * (.65 + .35 * (nz(t * 4 + seed) * .5 + .5)), w = L.w * (.5 + .5 * L0) * (.8 + .2 * nz(t * 5 + seed));
+      c.fillStyle = lin(c, 0, base, 0, base - h, [L.a + L.o + ')', L.a + (L.o * .6) + ')', L.a + '0)']);
+      tongue(c, bx, base, w, h, nz(t * 3 + seed) * 22 * L0);
+    } });
+  }
+  for (const e of embers) { e.life += dt * (.4 + (e.p || 0)); if (e.life >= 1) { e.life = 0; e.x = 1350 + R() * 140; e.p = R() * .5; }
+    if (e.x === undefined || L0 < .3) continue;
+    const y = base - e.life * 200, x = e.x + nz(t * 2 + e.p * 20) * 15 * e.life;
+    c.fillStyle = `rgba(255,${150 + 60 * (1 - e.life) | 0},60,${1 - e.life})`; c.fillRect(x, y, 2.5, 2.5); }
+  c.restore();
+  for (let i = smoke.length - 1; i >= 0; i--) if (smoke[i].a <= 0) smoke.splice(i, 1);
+}
+
+function candle(c, x, y, t, seed, fl) {
+  const L = fl.level, out = t - fl.outAt;
+  if (L < .05) { // a thin wisp of smoke for a few seconds after it's blown out
+    if (fl.target === 0 && out < 5) { c.strokeStyle = `rgba(190,190,200,${.4 * (1 - out / 5)})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y);
+      for (let i = 1; i <= 10; i++) c.lineTo(x + Math.sin(i * .8 - out * 3) * i * .9, y - i * 5 - out * 4); c.stroke(); }
+    return;
+  }
+  const f = (1 + nz(t * 9 + seed) * .12) * L, sw = nz(t * 4 + seed) * 1.5;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  c.fillStyle = rad(c, x, y - 8, 60, [`rgba(255,190,90,${.35 * L})`, 'rgba(255,150,60,0)']); c.fillRect(x - 60, y - 68, 120, 120);
+  if (t - fl.litAt < .5) glow(c, x, y - 8, 30, `rgba(255,230,160,${(1 - (t - fl.litAt) / .5) * .8})`); // match flare
+  c.fillStyle = lin(c, 0, y, 0, y - 18 * f, ['rgba(255,240,180,1)', 'rgba(255,160,50,.9)', 'rgba(255,120,30,0)']);
+  tongue(c, x, y, 8, 18 * f, sw); c.restore();
+}
+
+// TV: shows what the focused app last played (or its logo); a burst of static when you switch
+let tvApp = null, tvSwitchAt = 0;
+function fit(c, s, maxW) {
+  if (c.measureText(s).width <= maxW) return s;
+  while (s.length > 1 && c.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+  return s + '…';
+}
+function tvText(c, s, x, y, size, weight = 600, align = 'left', maxW = TVW - 24) {
+  c.font = `${weight} ${size}px Roboto, system-ui, sans-serif`; c.textAlign = align; c.fillStyle = '#fff';
+  c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 6; c.fillText(fit(c, s, maxW), x, y); c.shadowBlur = 0;
+}
+const tvLabel = (c, s, y, size) => tvText(c, s, TVX + TVW / 2, y, size, 600, 'center');
+// split a title over at most two lines
+function twoLines(c, s, size, maxW) {
+  c.font = `600 ${size}px Roboto, system-ui, sans-serif`;
+  const words = s.split(' '); let a = '';
+  while (words.length && c.measureText(a + (a ? ' ' : '') + words[0]).width <= maxW) a += (a ? ' ' : '') + words.shift();
+  if (!a) return [s];
+  return words.length ? [a, words.join(' ')] : [a];
+}
+function nowPlaying(c, a, np, art) {
+  const iw = art.naturalWidth, ih = art.naturalHeight;
+  if (iw / ih > 1.3) { // video thumbnail: fill the screen, caption along the bottom
+    const s = Math.max(TVW / iw, TVH / ih); c.drawImage(art, TVX + (TVW - iw * s) / 2, TVY + (TVH - ih * s) / 2, iw * s, ih * s);
+    c.fillStyle = lin(c, 0, TVY + TVH * .4, 0, TVY + TVH, ['rgba(0,0,0,0)', 'rgba(0,0,0,.85)']); c.fillRect(TVX, TVY, TVW, TVH);
+    c.fillStyle = 'rgba(0,0,0,.55)'; rrect(c, TVX + 8, TVY + 8, 14 + a.label.length * 6.2, 17, 4); c.fill();
+    tvText(c, a.label.toUpperCase(), TVX + 15, TVY + 20.5, 10, 700);
+    tvText(c, np.title, TVX + 12, TVY + TVH - (np.subtitle ? 28 : 12), 16);
+    if (np.subtitle) tvText(c, np.subtitle, TVX + 12, TVY + TVH - 11, 12, 400);
+  } else { // album art: square on the left, text on the right
+    const s = TVH - 24, tx = TVX + 24 + s, mw = TVW - s - 34;
+    c.drawImage(art, TVX + 12, TVY + 12, s, s);
+    const lines = twoLines(c, np.title, 15, mw), y0 = TVY + TVH / 2 - (lines.length - 1) * 9;
+    c.globalAlpha = .7; tvText(c, a.label.toUpperCase(), tx, y0 - 22, 9, 700, 'left', mw); c.globalAlpha = 1;
+    lines.forEach((l, i) => tvText(c, l, tx, y0 + i * 18, 15, 600, 'left', mw));
+    if (np.subtitle) { c.globalAlpha = .8; tvText(c, np.subtitle, tx, y0 + lines.length * 18 + 2, 12, 400, 'left', mw); c.globalAlpha = 1; }
+  }
+}
+function tv(c, now) {
+  const a = tvApp; if (!a) return;
+  const since = (now - tvSwitchAt) / 1000, on = smooth((since - .25) / .3), g = a.glow || [150, 170, 220];
+  c.save(); c.globalCompositeOperation = 'lighter';
+  c.fillStyle = rad(c, TVX + TVW / 2, TVY + TVH / 2, 300, [rgb(g, .05 + .18 * on), rgb(g, 0)]); c.fillRect(TVX - 160, TVY - 160, TVW + 320, TVH + 300);
+  c.restore();
+  c.save(); c.beginPath(); c.rect(TVX, TVY, TVW, TVH); c.clip();
+  c.fillStyle = lin(c, TVX, TVY, TVX + TVW, TVY + TVH, [rgb(mix(g, [0, 0, 0], .45)), '#0b0a10']); c.fillRect(TVX, TVY, TVW, TVH);
+  const img = a.img, art = a.npImg && a.npImg.complete && a.npImg.naturalWidth ? a.npImg : null;
+  if (art) nowPlaying(c, a, a.np, art);
+  else if (img && img.complete && img.naturalWidth) {
+    if (a.banner) { const s = Math.max(TVW / img.naturalWidth, TVH / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+      c.drawImage(img, TVX + (TVW - w) / 2, TVY + (TVH - h) / 2, w, h); }
+    else { c.drawImage(img, TVX + TVW / 2 - 36, TVY + 26, 72, 72); tvLabel(c, a.label, TVY + 128, 20); }
+  } else if (a.glyph) { tvLabel(c, a.glyph, TVY + 92, 60); tvLabel(c, a.label, TVY + 132, 20); }
+  else tvLabel(c, a.label, TVY + TVH / 2 + 11, 32);
+  if (since < .55) { c.globalAlpha = since < .25 ? 1 : 1 - (since - .25) / .3;
+    for (let y = TVY; y < TVY + TVH; y += 7) for (let x = TVX; x < TVX + TVW; x += 7) { const v = Math.random() * 255 | 0; c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(x, y, 7, 7); }
+    c.globalAlpha = 1; }
+  c.fillStyle = 'rgba(0,0,0,.12)'; for (let y = TVY; y < TVY + TVH; y += 3) c.fillRect(TVX, y, TVW, 1);
+  c.fillStyle = lin(c, TVX, TVY, TVX + TVW, TVY + TVH, ['rgba(255,255,255,.1)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)']); c.fillRect(TVX, TVY, TVW, TVH);
+  c.restore();
+}
+
+// ---------- the dog ----------
+// Naps in its bed, on the couch or on the rug, moving every 20-40 min; in daytime it sometimes plays ball for 2-4 min.
+const TIME_SPEED = +Q.get('speed') || 1; // preview: #speed=60 makes a minute of dog/fire/candle schedule pass in a second
+const FLOOR = 872;
+const SPOTS = { bed: { x: BED_X - 8, y: BED_Y + 16, dir: -1 }, couch: { x: 540, y: 742, dir: 1 }, rug: { x: 1120, y: FLOOR, dir: 1 } };
+const FUR = '#c8913f', FUR_D = '#a8752e', FUR_L = '#ecc993', EAR = '#7a4f1e', INK = '#24170e';
+const dog = { x: 0, y: 0, dir: -1, mode: 'sleep', spot: null, until: null, path: [], pose: 'sleep', phase: 0, wait: 0, where: 'room' };
+// outside, the dog is drawn small in the window's yard
+const YARD_Y = WY + WH - 8, YARD_S = .3;
+const ball = { x: 1000, y: FLOOR + 6, x0: 1000, x1: 1000, fly: 1, T: 1, h: 0, ground: FLOOR + 6, lo: 720, hi: 1500, gap: 250, r: 10 };
+const yardBall = { x: WX + WW * .6, y: YARD_Y - 3, x0: 0, x1: 0, fly: 1, T: 1, h: 0, ground: YARD_Y - 3, lo: WX + 40, hi: WX + WW - 40, gap: 120, r: 3.5 };
+const rand = (a, b) => a + R() * (b - a);
+const randomSpot = () => Object.keys(SPOTS)[R() * 3 | 0];
+let dogT = 0;
+
+function sleepAt(spot) {
+  dog.mode = 'sleep'; dog.spot = spot; dog.until = dogT + rand(20, 40) * 60 / TIME_SPEED;
+}
+function goTo(x, y, then) { // walk along the floor, hopping off/onto the couch when needed
+  const p = [];
+  if (dog.y < FLOOR - 40) p.push({ x: dog.x, y: FLOOR, hop: true });
+  if (y < FLOOR - 40) p.push({ x, y: FLOOR }, { x, y, hop: true }); else p.push({ x, y });
+  dog.path = p; dog.then = then; dog.mode = 'walk';
+}
+function napSomewhere() { const s = randomSpot(); goTo(SPOTS[s].x, SPOTS[s].y, () => sleepAt(s)); }
+// the bunny or turkey, when one is out in the yard today
+const yardCritter = e => e.day > .3 ? (e.events.has('bunny') ? bunny : e.events.has('turkey') ? turkey : null) : null;
+// daytime: 30% go outside (60% when the bunny/turkey is out; not in rain), 35% play ball inside, otherwise nap somewhere new
+function nextActivity(e) {
+  const r = R(), day = e.day > .5;
+  if (day && !e.raining && r < (yardCritter(e) ? .6 : .3)) return goOutside();
+  if (day && r < .65) return goTo(Math.max(720, Math.min(1500, ball.x - 90)), FLOOR, () => { dog.mode = 'play'; dog.until = dogT + rand(2, 4) * 60 / TIME_SPEED; });
+  const spots = Object.keys(SPOTS).filter(s => s !== dog.spot), s = spots[R() * spots.length | 0];
+  goTo(SPOTS[s].x, SPOTS[s].y, () => sleepAt(s));
+}
+// walk off the left of the room, then trot into the yard from the left of the window
+function goOutside() {
+  dog.goingOut = true; yardBall.x = Math.min(yardBall.x, BALL_MAX);
+  goTo(-150, FLOOR, () => Object.assign(dog, { where: 'yard', x: WX - 30, y: YARD_Y, mode: 'play', until: dogT + rand(3, 6) * 60 / TIME_SPEED, nextChase: dogT + rand(5, 20) }));
+}
+function comeInside() {
+  dog.path = [{ x: WX - 30, y: YARD_Y }]; dog.mode = 'walk';
+  dog.then = () => { Object.assign(dog, { where: 'room', x: -150, y: FLOOR, goingOut: false }); napSomewhere(); };
+}
+function kick(b) {
+  b.x0 = b.x; do b.x1 = rand(b.lo, b.hi); while (Math.abs(b.x1 - b.x) < b.gap);
+  b.T = rand(.9, 1.4); b.h = rand(60, 150) * b.r / 10; b.fly = 0;
+}
+
+function updateDog(t, dt, e) {
+  dogT = t;
+  const d = dog;
+  if (d.until === null) { const s = Object.keys(SPOTS)[R() * 3 | 0]; Object.assign(d, { x: SPOTS[s].x, y: SPOTS[s].y }); sleepAt(s); d.until = t + rand(5, 25) * 60 / TIME_SPEED; }
+  if (d.path.length) {
+    const p = d.path[0];
+    if (p.hop) {
+      d.hopFrom = d.hopFrom || { x: d.x, y: d.y }; d.hopK = Math.min(1, (d.hopK || 0) + dt / .55);
+      d.x = d.hopFrom.x + (p.x - d.hopFrom.x) * d.hopK; d.y = d.hopFrom.y + (p.y - d.hopFrom.y) * d.hopK - Math.sin(d.hopK * Math.PI) * 60;
+      d.pose = 'stand';
+      if (d.hopK >= 1) { d.y = p.y; d.hopFrom = null; d.hopK = 0; d.path.shift(); }
+    } else {
+      const dx = p.x - d.x, dy = p.y - d.y, dist = Math.hypot(dx, dy), step = 140 * dt * (d.where === 'yard' ? YARD_S : 1);
+      if (Math.abs(dx) > 2) d.dir = Math.sign(dx);
+      d.phase += dt * 9; d.pose = 'walk';
+      if (dist <= step) { d.x = p.x; d.y = p.y; d.path.shift(); } else { d.x += dx / dist * step; d.y += dy / dist * step; }
+    }
+    if (!d.path.length) d.then();
+    return;
+  }
+  if (d.mode === 'sleep') { d.pose = 'sleep'; d.dir = SPOTS[d.spot].dir; if (t > d.until) nextActivity(e); return; }
+  // play (inside or in the yard): chase the ball, sometimes a play bow, then kick it again
+  const yard = d.where === 'yard', b = yard ? yardBall : ball, s = yard ? YARD_S : 1;
+  // once in a while in the yard: chase the bunny/turkey (see critterChase). The dog runs behind it, turns around with
+  // it out of view, and after the 3rd crossing stops in the right pane, looks both ways and comes inside.
+  const critter = yard ? yardCritter(e) : null;
+  if (d.chase && (e.day <= .5 || e.raining)) { d.chase = null; chase.on = false; }
+  if (d.chase === 'run') {
+    d.dir = chase.dir; d.x += d.dir * 550 * s * dt; d.phase += dt * 28; d.pose = 'run'; // full sprint
+    if (chase.pass === 2 && !outOfView(d.x) && (d.x - LOOK_X) * d.dir >= 0) { // lost it: stop in the right pane
+      d.x = LOOK_X; d.pose = 'stand';
+      if (!critter || critter.state !== 'flee') { d.chase = 'look'; d.lookStart = t; d.lookDir = d.dir; chase.on = false; }
+    } else if (outOfView(d.x) && (d.x - WX - WW / 2) * d.dir > 0) { // out of view, heading away
+      if (chase.pass < 2 && critter && critter.state === 'flee' && outOfView(critter.x)) {
+        chase.pass++; chase.dir = -chase.dir; d.x += d.dir * 70; // comes back in a little behind the critter
+      } else if (!critter || critter.state !== 'flee') { d.chase = null; chase.on = false; comeInside(); }
+    }
+    return;
+  }
+  if (d.chase === 'look') {
+    const k = t - d.lookStart; d.pose = 'stand'; d.dir = (Math.floor(k / .8) % 2 ? -1 : 1) * d.lookDir;
+    if (k > 3.2) { d.chase = null; comeInside(); }
+    return;
+  }
+  if (t > d.until || e.day <= .5 || (yard && e.raining)) return yard ? comeInside() : napSomewhere();
+  yardBall.hi = critter ? BALL_MAX : WX + WW - 40;
+  if (critter && critter.state === 'roam' && t > d.nextChase && Math.abs(critter.x - d.x) > 80) {
+    d.chase = 'run'; Object.assign(chase, { on: true, pass: 0, dir: Math.sign(critter.x - d.x) || 1 }); critter.state = 'flee'; return;
+  }
+  const dx = b.x - d.x;
+  if (Math.abs(dx) > 75 * s) { d.dir = Math.sign(dx); d.x += d.dir * 320 * s * dt; d.phase += dt * 17; d.pose = 'run'; d.wait = 0; }
+  else {
+    d.pose = d.bowUntil > t ? 'bow' : 'stand';
+    if (b.fly >= 1 && (d.wait += dt) > .5) { if (!d.bowed && R() < .35) { d.bowUntil = t + 1; d.bowed = true; d.wait = -.6; } else { kick(b); d.bowed = false; d.wait = 0; } }
+  }
+}
+
+function updateBall(b, dt) {
+  if (b.fly >= 1) return;
+  b.fly = Math.min(1, b.fly + dt / b.T); const k = b.fly;
+  b.x = b.x0 + (b.x1 - b.x0) * k; b.y = b.ground - Math.abs(Math.sin(k * Math.PI * 2)) * b.h * (1 - k * .6);
+}
+
+function drawBall(c, b) {
+  c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(b.x, b.ground + b.r * .9, b.r * 1.1, b.r * .3, 0, 0, 7); c.fill();
+  c.fillStyle = '#d23a2e'; c.beginPath(); c.arc(b.x, b.y, b.r, 0, 7); c.fill();
+  c.strokeStyle = '#f4e4c8'; c.lineWidth = b.r / 5; c.beginPath(); c.arc(b.x, b.y, b.r, -.6, 1.2); c.stroke();
+}
+
+function dogStanding(c, t) {
+  const d = dog, moving = d.pose === 'walk' || d.pose === 'run', run = d.pose === 'run', bow = d.pose === 'bow';
+  const bob = moving ? Math.abs(Math.cos(d.phase)) * (run ? 6 : 2) : 0, low = bow ? 16 : 0, happy = d.mode === 'play';
+  c.strokeStyle = FUR_D; c.lineWidth = 10; c.lineCap = 'round';
+  for (const [lx, ph] of [[-36, 0], [-22, Math.PI], [26, Math.PI], [40, 0]]) {
+    const top = -40 - bob + (lx > 0 ? low : 0), a = moving ? Math.sin(d.phase + ph) * (run ? .6 : .35) : 0, len = -top;
+    c.beginPath(); c.moveTo(lx, top); c.lineTo(lx + Math.sin(a) * len, top + Math.cos(a) * len); c.stroke();
+  }
+  c.save(); c.translate(-48, -56 - bob); c.rotate(-.5 + Math.sin(t * (happy ? 15 : 3)) * (happy ? .5 : .15));
+  c.strokeStyle = FUR; c.lineWidth = 9; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-14, -18, -6, -38); c.stroke(); c.restore();
+  c.save(); c.translate(0, -52 - bob + low * .4); c.rotate(bow ? .2 : 0);
+  c.fillStyle = FUR; c.beginPath(); c.ellipse(0, 0, 52, 22, 0, 0, 7); c.fill();
+  c.fillStyle = FUR_L; c.beginPath(); c.ellipse(34, 4, 18, 17, 0, 0, 7); c.fill(); c.restore();
+  const hx = 56, hy = -82 - bob + low * 1.4;
+  c.fillStyle = FUR; c.beginPath(); c.arc(hx, hy, 20, 0, 7); c.fill();
+  c.fillStyle = FUR_L; c.beginPath(); c.ellipse(hx + 18, hy + 7, 14, 9, 0, 0, 7); c.fill();
+  if (run || happy) { c.fillStyle = '#e8708a'; c.beginPath(); c.ellipse(hx + 20, hy + 17, 4, 7, .2, 0, 7); c.fill(); }
+  c.fillStyle = INK; c.beginPath(); c.arc(hx + 31, hy + 4, 4.5, 0, 7); c.fill(); c.beginPath(); c.arc(hx + 6, hy - 4, 2.6, 0, 7); c.fill();
+  c.fillStyle = EAR; c.beginPath(); c.ellipse(hx - 8, hy + 6, 8, 16, .3 + (moving ? Math.sin(d.phase * 2) * .2 : 0), 0, 7); c.fill();
+}
+
+function dogLying(c, t) {
+  const b = 1 + .05 * Math.sin(t * 1.5);
+  c.strokeStyle = FUR; c.lineWidth = 9; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-56, -14); c.quadraticCurveTo(-62, 2, -20, 0); c.stroke();
+  c.fillStyle = FUR; c.beginPath(); c.ellipse(0, -22, 60, 22 * b, 0, 0, 7); c.fill();
+  c.fillStyle = FUR_D; c.beginPath(); c.ellipse(-30, -22, 26, 18 * b, 0, 0, 7); c.fill();
+  c.fillStyle = FUR_L; rrect(c, 36, -11, 48, 10, 5); c.fill(); rrect(c, 30, -4, 48, 9, 5); c.fill();
+  const hx = 62, hy = -24;
+  c.fillStyle = FUR; c.beginPath(); c.arc(hx, hy, 19, 0, 7); c.fill();
+  c.fillStyle = FUR_L; c.beginPath(); c.ellipse(hx + 17, hy + 6, 13, 8.5, 0, 0, 7); c.fill();
+  c.fillStyle = INK; c.beginPath(); c.arc(hx + 29, hy + 4, 4, 0, 7); c.fill();
+  c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(hx + 5, hy - 3, 4, .2, 2.9); c.stroke();
+  c.fillStyle = EAR; c.beginPath(); c.ellipse(hx - 7, hy + 5, 8, 15, .9, 0, 7); c.fill();
+}
+
+function drawDog(c, t) {
+  const d = dog;
+  drawBall(c, ball);
+  if (d.where === 'room') {
+    c.save(); c.translate(d.x, d.y); c.scale(d.dir, 1);
+    if (d.pose === 'sleep') dogLying(c, t); else dogStanding(c, t);
+    c.restore();
+  }
+  if (d.where === 'room' && d.pose === 'sleep') { // drifting z's
+    c.font = '600 16px Roboto, system-ui, sans-serif'; c.textAlign = 'center';
+    for (let i = 0; i < 3; i++) { const p = (t * .35 + i / 3) % 1;
+      c.fillStyle = `rgba(255,255,255,${Math.sin(p * Math.PI) * .7})`;
+      c.font = `600 ${12 + p * 10}px Roboto, system-ui, sans-serif`;
+      c.fillText('z', d.x + d.dir * (70 + p * 25), d.y - 50 - p * 45); }
+  }
+  // front lip of the dog bed, so the dog looks like it is lying in it; stops short on the left
+  // where the sleeping dog's head and paws rest over the rim
+  c.strokeStyle = '#2c4560'; c.lineWidth = 12; c.beginPath(); c.ellipse(BED_X, BED_Y - 4, 88, 26, 0, .15, 1.85); c.stroke();
+}
+
+// ---------- holiday decoration (in place of the plant) ----------
+function easter(y) { // anonymous Gregorian algorithm
+  const a = y % 19, b = y / 100 | 0, c = y % 100, d = b / 4 | 0, e = b % 4, f = (b + 8) / 25 | 0, g = (b - f + 1) / 3 | 0,
+    h = (19 * a + b - d - g + 15) % 30, i = c / 4 | 0, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = (a + 11 * h + 22 * l) / 451 | 0;
+  return new Date(y, ((h + l - 7 * m + 114) / 31 | 0) - 1, (h + l - 7 * m + 114) % 31 + 1);
+}
+const thanksgiving = y => 1 + (11 - new Date(y, 10, 1).getDay()) % 7 + 21; // 4th Thursday of November
+// Thanksgiving is country-specific: US = 4th Thursday of November, Canada = 2nd Monday of October, elsewhere none
+function thanksgivingDate(y, cc) {
+  if (cc === 'US') return new Date(y, 10, thanksgiving(y));
+  if (cc === 'CA') return new Date(y, 9, 1 + (8 - new Date(y, 9, 1).getDay()) % 7 + 7);
+  return null;
+}
+// decoration in place of the plant
+function holiday(d) {
+  if (Q.has('holiday')) return Q.get('holiday'); // preview: #holiday=halloween
+  const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate(), toEaster = (easter(y) - new Date(y, m - 1, day)) / 864e5;
+  if (m === 12 || (m === 1 && day <= 6)) return 'christmas';
+  if (m === 2 && day >= 7 && day <= 14) return 'valentines';
+  if (m === 3 && day >= 10 && day <= 17) return 'stpatricks';
+  if (toEaster >= 0 && toEaster <= 7) return 'easter';
+  if (m === 10) return 'halloween';
+  if (m === 11 && country() === 'US' && day <= thanksgiving(y)) return 'harvest';
+  return 'plant';
+}
+// one-day scenes in the window: a Set of 'fireworks', 'santa', 'turkey', 'bunny'
+function windowEvents(d) {
+  const ev = new Set((Q.get('event') || '').split(',').filter(Boolean)); // preview: #event=santa
+  const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate(), cc = country();
+  const today = x => x && x.getMonth() === d.getMonth() && x.getDate() === day;
+  if (cc === 'US' && m === 7 && day === 4) ev.add('fireworks');
+  if (m === 12 && (day === 25 || (day === 24 && d.getHours() >= 17))) ev.add('santa'); // Christmas Eve night and Christmas Day
+  if (today(thanksgivingDate(y, cc))) ev.add('turkey');
+  if (today(easter(y))) ev.add('bunny');
+  return ev;
+}
+
+function pot(c, band) {
+  c.fillStyle = '#9a5a3a'; c.beginPath(); c.moveTo(895, 728); c.lineTo(985, 728); c.lineTo(974, 800); c.lineTo(906, 800); c.fill();
+  c.fillStyle = '#b06a45'; c.fillRect(889, 718, 102, 14);
+  if (band) { c.fillStyle = band; c.fillRect(898, 748, 84, 10); }
+}
+function leaves(c, t, n = 9, cols = ['#2f6b3a', '#3f8a4b'], len = 75) {
+  for (let i = 0; i < n; i++) {
+    const a = -1.25 + i * (2.5 / (n - 1)) + Math.sin(t * .7 + i * .9) * .035, L = len + (i * 37 % 40), w = 15 + i % 3 * 3;
+    c.save(); c.translate(940, 724); c.rotate(a);
+    c.fillStyle = cols[i % cols.length];
+    c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(w, -L * .5, 0, -L); c.quadraticCurveTo(-w, -L * .5, 0, 0); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -L * .9); c.stroke();
+    c.restore();
+  }
+}
+function glow(c, x, y, r, col) { c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = rad(c, x, y, r, [col, 'rgba(0,0,0,0)']); c.fillRect(x - r, y - r, r * 2, r * 2); c.restore(); }
+function heart(c, x, y, s) { c.beginPath(); c.moveTo(x, y + s * .35); c.bezierCurveTo(x - s, y - s * .35, x - s * .45, y - s * 1.05, x, y - s * .5);
+  c.bezierCurveTo(x + s * .45, y - s * 1.05, x + s, y - s * .35, x, y + s * .35); c.fill(); }
+
+// Christmas tree: tiers [bottom y, half width, height], with ornaments and twinkling lights
+const TIERS = [[778, 88, 112], [708, 72, 106], [642, 56, 100], [582, 40, 96]];
+const R3 = rng(99), ORNAMENTS = [], LIGHTS = [];
+TIERS.forEach(([yb, w, h], ti) => {
+  for (let i = 0; i < 6 - ti; i++) { const y = yb - 10 - R3() * h * .55, hw = w * (y - (yb - h)) / h * .8; ORNAMENTS.push([940 - hw + R3() * hw * 2, y, ['#d23a2e', '#e8b93c', '#4a7bd0', '#d8d8e0'][R3() * 4 | 0]]); }
+  for (let i = 0; i <= 8; i++) { const f = i / 8, y = yb - 14 - Math.sin(f * Math.PI) * -8 - h * .1; LIGHTS.push([940 - w * .85 + f * w * 1.7, y, ti]); }
+});
+const LIGHT_COLS = ['255,80,80', '255,210,90', '110,190,255', '120,255,150'];
+function christmas(c, t) {
+  c.fillStyle = '#9e2a2a'; c.beginPath(); c.ellipse(940, 798, 92, 14, 0, 0, 7); c.fill();
+  c.fillStyle = '#4a2f1c'; c.fillRect(932, 772, 16, 26);
+  TIERS.forEach(([yb, w, h], ti) => {
+    c.fillStyle = lin(c, 940 - w, 0, 940 + w, 0, ['#1f4a2a', '#2f6b3a', '#24552f']);
+    c.beginPath(); c.moveTo(940 - w, yb); c.quadraticCurveTo(940, yb + 12, 940 + w, yb); c.lineTo(940, yb - h); c.closePath(); c.fill();
+    for (const [x, y, col] of ORNAMENTS) if (y <= yb && y > yb - h) { c.fillStyle = col; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(x - 2, y - 2, 2, 0, 7); c.fill(); }
+    LIGHTS.forEach(([x, y, lt], i) => { if (lt !== ti) return; const col = LIGHT_COLS[i % 4], a = .55 + .45 * Math.sin(t * 2.5 + i * 1.7);
+      c.fillStyle = `rgba(${col},${a})`; c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fill(); glow(c, x, y, 14, `rgba(${col},${a * .35})`); });
+  });
+  // star
+  const p = .8 + .2 * Math.sin(t * 2);
+  glow(c, 940, 478, 60, `rgba(255,220,120,${.35 * p})`);
+  c.fillStyle = '#ffd84a'; c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 8 : 19; c.lineTo(940 + Math.cos(a) * r, 478 + Math.sin(a) * r); } c.fill();
+  // presents
+  for (const [x, y, w, h, col, rib] of [[872, 774, 44, 26, '#3b6fb6', '#e8d27a'], [990, 768, 48, 32, '#c23b3b', '#f1f1f1'], [930, 786, 30, 18, '#e2b04a', '#b03030']]) {
+    c.fillStyle = col; c.fillRect(x, y, w, h); c.fillStyle = rib; c.fillRect(x + w / 2 - 3, y, 6, h); c.fillRect(x, y + h / 2 - 3, w, 6);
+    c.beginPath(); c.ellipse(x + w / 2 - 7, y - 3, 7, 4, -.4, 0, 7); c.ellipse(x + w / 2 + 7, y - 3, 7, 4, .4, 0, 7); c.fill(); }
+}
+
+function pumpkin(c, x, y, rx, ry, t, face, seed) {
+  c.fillStyle = '#4a5a2a'; c.fillRect(x - 3, y - ry - 8, 6, 12);
+  for (const [dx, col] of [[-rx * .45, '#c85f18'], [rx * .45, '#c85f18'], [0, '#e07a22']]) { c.fillStyle = col; c.beginPath(); c.ellipse(x + dx, y, rx * .62, ry, 0, 0, 7); c.fill(); }
+  if (!face) return;
+  const f = .75 + .25 * (nz(t * 8 + seed) * .5 + .5);
+  c.fillStyle = `rgb(255,${170 + 50 * f | 0},60)`;
+  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(x + s * rx * .22, y - ry * .05); c.lineTo(x + s * rx * .5, y - ry * .05); c.lineTo(x + s * rx * .36, y - ry * .42); c.fill(); }
+  c.beginPath(); c.moveTo(x - rx * .55, y + ry * .25);
+  for (let i = 1; i <= 6; i++) c.lineTo(x - rx * .55 + i * rx * .183, y + ry * (i % 2 ? .38 : .25));
+  c.quadraticCurveTo(x, y + ry * .85, x - rx * .55, y + ry * .25); c.fill();
+  glow(c, x, y, rx * 2.4, `rgba(255,150,40,${.22 * f})`);
+}
+function halloween(c, t) {
+  pumpkin(c, 935, 768, 46, 34, t, true, 1); pumpkin(c, 1000, 786, 28, 20, t, true, 5); pumpkin(c, 878, 790, 22, 16, t, true, 9);
+}
+function harvest(c, t) {
+  pot(c, '#8a3a1e');
+  const R4 = rng(5);
+  for (let i = 0; i < 60; i++) { const a = R4() * Math.PI, r = R4() * 52, x = 940 + Math.cos(a) * r * 1.2, y = 712 - Math.sin(a) * r * .9;
+    c.fillStyle = ['#d9822b', '#b8452a', '#e3b23c', '#8e2c3a'][R4() * 4 | 0]; c.beginPath(); c.arc(x, y + Math.sin(t * .7 + i) * .6, 6 + R4() * 3, 0, 7); c.fill(); }
+  pumpkin(c, 1012, 788, 24, 17, t, false); pumpkin(c, 866, 791, 20, 14, t, false);
+}
+function valentines(c, t) {
+  pot(c, '#c23b5a');
+  c.strokeStyle = '#2f6b3a'; c.lineWidth = 3;
+  const roses = [[905, 650], [935, 628], [965, 640], [920, 672], [955, 668]];
+  for (const [x, y] of roses) { c.beginPath(); c.moveTo(940, 722); c.quadraticCurveTo((x + 940) / 2, 700, x, y); c.stroke(); }
+  for (const [x, y] of roses) { c.fillStyle = '#b3123a'; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill();
+    c.strokeStyle = '#7a0c28'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 6, 0, 5); c.stroke(); c.strokeStyle = '#2f6b3a'; c.lineWidth = 3; }
+  // heart balloon tied to the pot
+  const bx = 1000 + Math.sin(t * .8) * 6, by = 560 + Math.sin(t * 1.1) * 5;
+  c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(975, 730); c.quadraticCurveTo(995, 650, bx, by + 22); c.stroke();
+  c.fillStyle = '#e0335a'; heart(c, bx, by, 30); c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.ellipse(bx - 11, by - 12, 5, 8, -.5, 0, 7); c.fill();
+}
+function stpatricks(c, t) {
+  pot(c, '#2f8a4b');
+  const R5 = rng(17);
+  for (let i = 0; i < 14; i++) { const a = -1.3 + R5() * 2.6, L = 40 + R5() * 45, x = 940 + Math.sin(a) * L, y = 724 - Math.cos(a) * L + Math.sin(t * .8 + i) * 1.5;
+    c.strokeStyle = '#2f6b3a'; c.lineWidth = 2; c.beginPath(); c.moveTo(940, 724); c.lineTo(x, y); c.stroke();
+    c.fillStyle = i % 2 ? '#3f9a4b' : '#4fb35a';
+    for (let j = 0; j < 3; j++) { c.save(); c.translate(x, y); c.rotate(j * 2.1 + a); heart(c, 0, -7, 9); c.restore(); } }
+  c.fillStyle = '#e8c547'; c.beginPath(); c.ellipse(1005, 795, 14, 5, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(1012, 788, 12, 4.5, 0, 0, 7); c.fill();
+}
+function easterDecor(c, t) {
+  pot(c, '#b9a3e3');
+  const tulips = [[905, 640, '#f28bb3'], [930, 618, '#f6d55c'], [958, 630, '#b48be8'], [980, 652, '#f28bb3'], [945, 660, '#ffffff']];
+  for (const [x, y, col] of tulips) { const sw = Math.sin(t * .7 + x) * 2;
+    c.strokeStyle = '#3f8a4b'; c.lineWidth = 3; c.beginPath(); c.moveTo(940, 722); c.quadraticCurveTo((x + 940) / 2, 690, x + sw, y); c.stroke();
+    c.fillStyle = col; c.beginPath(); c.moveTo(x + sw - 11, y); c.lineTo(x + sw - 11, y - 14); c.lineTo(x + sw - 5, y - 8); c.lineTo(x + sw, y - 17); c.lineTo(x + sw + 5, y - 8);
+    c.lineTo(x + sw + 11, y - 14); c.lineTo(x + sw + 11, y); c.quadraticCurveTo(x + sw, y + 10, x + sw - 11, y); c.fill(); }
+  leaves(c, t, 5, ['#3f8a4b'], 40);
+  for (const [x, col, st] of [[868, '#9ad4f5', '#f6d55c'], [1002, '#f6b2cf', '#b48be8'], [1030, '#c9f0a8', '#f28bb3']]) {
+    c.fillStyle = col; c.beginPath(); c.ellipse(x, 786, 12, 15, 0, 0, 7); c.fill(); c.fillStyle = st; c.fillRect(x - 12, 783, 24, 5); }
+}
+
+function decor(c, t, e) {
+  const h = holiday(e.d);
+  if (h === 'christmas') christmas(c, t);
+  else if (h === 'halloween') halloween(c, t);
+  else if (h === 'harvest') harvest(c, t);
+  else if (h === 'valentines') valentines(c, t);
+  else if (h === 'stpatricks') stpatricks(c, t);
+  else if (h === 'easter') easterDecor(c, t);
+  else { pot(c); leaves(c, t); }
+}
+
+function hands(c, d) {
+  const s = d.getSeconds() + d.getMilliseconds() / 1000, m = d.getMinutes() + s / 60, h = d.getHours() % 12 + m / 60;
+  const hand = (v, len, wid, col) => { const a = v * Math.PI * 2 - Math.PI / 2; c.strokeStyle = col; c.lineWidth = wid; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(1010, 250); c.lineTo(1010 + Math.cos(a) * len, 250 + Math.sin(a) * len); c.stroke(); };
+  hand(h / 12, 34, 6, '#2a1c12'); hand(m / 60, 50, 4, '#2a1c12'); hand(s / 60, 54, 1.5, '#b3322a');
+  c.fillStyle = '#2a1c12'; c.beginPath(); c.arc(1010, 250, 5, 0, 7); c.fill();
+}
+
+function light(c, t, e) {
+  c.save();
+  // daylight brightens the whole room
+  const sun = e.day * (1 - e.cloud * .4);
+  if (sun > .01) { c.globalCompositeOperation = 'screen'; c.fillStyle = `rgba(255,240,222,${.17 * sun})`; c.fillRect(0, 0, W, H); }
+  c.globalCompositeOperation = 'lighter';
+  const f = nz(t * 6) * .5 + .5;
+  const fl = .12 + .88 * flames.fire.level; // a dead fire still glows a little from the embers
+  c.fillStyle = rad(c, 1420, 720, 720, [`rgba(255,120,40,${(.16 + .07 * f) * (1 - .4 * e.day) * fl})`, 'rgba(255,90,30,0)']); c.fillRect(700, 0, 1220, 1080);
+  c.fillStyle = rad(c, 110, 420, 560, [`rgba(255,195,120,${(.2 + .015 * Math.sin(t)) * (1 - .6 * e.day)})`, 'rgba(255,170,90,0)']); c.fillRect(0, 0, 680, 1000);
+  c.fillStyle = rgb(mix([130, 160, 255], [255, 245, 225], e.day), .045 + .13 * sun);
+  c.beginPath(); c.moveTo(WX, WY + WH); c.lineTo(WX + WW, WY + WH); c.lineTo(WX + WW + 260, 1080); c.lineTo(WX + 180, 1080); c.fill();
+  for (const m of motes) { m.y -= .08; m.x += Math.sin(t * .5 + m.p) * .15; if (m.y < 280) m.y = 790;
+    c.fillStyle = `rgba(255,220,170,${m.a * (.6 + .4 * Math.sin(t + m.p))})`; c.fillRect(m.x, m.y, 2, 2); }
+  c.restore();
+}
+
+let last = performance.now();
+function frame(now) {
+  const t = now / 1000, dt = Math.min(.05, (now - last) / 1000), e = environment(); last = now;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  sky(ctx, t, dt, e);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(st, 0, 0); ctx.setTransform(k, 0, 0, k, 0, 0);
+  updateFlames(t, dt, e);
+  fire(ctx, t, dt);
+  candle(ctx, 1210, 357, t, 1, flames.c1); candle(ctx, 1246, 375, t, 4, flames.c2);
+  tv(ctx, now);
+  updateDog(t, dt, e); updateBall(ball, dt); updateBall(yardBall, dt);
+  decor(ctx, t, e); hands(ctx, e.d); drawDog(ctx, t);
+  light(ctx, t, e);
+  requestAnimationFrame(frame);
+}
+
+function resize() { const w = Math.min(MAX_W, Math.round(innerWidth * devicePixelRatio)); cv.width = w; cv.height = Math.round(w * 9 / 16); k = w / W; buildStatic(); }
+addEventListener('resize', resize); resize(); requestAnimationFrame(frame);
+
+// ---------- clock text ----------
+function tick() { const d = clock();
+  document.getElementById('time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  document.getElementById('date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  if (wx.code != null) {
+    document.getElementById('wx').textContent = [loc.city, wx.temp + '°', wxName(wx.code)].filter(Boolean).join(' · ');
+    document.getElementById('sun').textContent = `☀ ${fmtMins(wx.sunrise)}  ☾ ${fmtMins(wx.sunset)}`;
+  } }
+tick(); setInterval(tick, 1000);
+
+// ---------- apps ----------
+// window.Android comes from MainActivity; without it (desktop browser) we show placeholder tiles.
+const MOCK = [['YouTube', '#c4302b'], ['Netflix', '#b20710'], ['Plex', '#e5a00d'], ['Spotify', '#1db954'], ['Prime Video', '#00a8e1'],
+  ['Disney+', '#113ccf'], ['Home Assistant', '#18bcf2'], ['Twitch', '#9146ff']];
+const row = document.getElementById('apps');
+let apps = [], idx = 0;
+
+function averageColor(img) { const t = document.createElement('canvas'); t.width = t.height = 1; const g = t.getContext('2d');
+  g.drawImage(img, 0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)]; }
+
+// placeholder "last played" artwork for the browser preview
+function mockArt(w, h, c1, c2, glyph) { const t = document.createElement('canvas'); t.width = w; t.height = h; const g = t.getContext('2d');
+  g.fillStyle = lin(g, 0, 0, w, h, [c1, c2]); g.fillRect(0, 0, w, h); g.font = `${h * .45}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#fff'; g.fillText(glyph, w / 2, h / 2); return t.toDataURL(); }
+const MOCK_NP = { Spotify: { title: 'Midnight Fireplace Sessions', subtitle: 'Lo-fi Cabin Band', art: mockArt(300, 300, '#2b5876', '#4e4376', '♫') },
+  YouTube: { title: 'Cozy Cabin Snowstorm 4K', subtitle: 'Ambient Nature Channel', art: mockArt(480, 270, '#1e3c72', '#6a85b6', '❄') } };
+
+function loadApps() {
+  const keep = apps[idx] && apps[idx].pkg;
+  apps = window.Android ? JSON.parse(Android.getApps()) : MOCK.map(([label, color]) => ({ label, color, pkg: label, glow: hex(color) }));
+  const np = window.Android ? JSON.parse(Android.getNowPlaying()) : MOCK_NP;
+  apps.forEach(a => { a.np = np[a.pkg];
+    if (a.np && a.np.art) { a.npImg = new Image(); a.npImg.onload = () => a.glow = averageColor(a.npImg); a.npImg.src = a.np.art; } });
+  apps.push({ label: 'Settings', pkg: '__settings', glyph: '⚙', glow: [120, 140, 180] });
+  row.innerHTML = '';
+  apps.forEach((a, i) => {
+    const el = document.createElement('div'); el.className = 'tile ' + (a.banner ? 'banner' : 'icon');
+    if (a.icon) { el.style.backgroundImage = `url(${a.icon})`; a.img = new Image(); a.img.onload = () => a.glow = averageColor(a.img); a.img.src = a.icon; }
+    else el.style.background = a.color ? `linear-gradient(135deg, ${a.color}, #15131a)` : 'rgba(40,36,48,.85)';
+    if (a.glyph) el.innerHTML = `<div class="glyph">${a.glyph}</div>`;
+    const l = document.createElement('div'); l.className = 'lbl'; l.textContent = a.label; el.appendChild(l);
+    el.onclick = () => { idx = i; focus(); launch(); };
+    row.appendChild(el);
+  });
+  idx = Math.max(0, apps.findIndex(a => a.pkg === keep)); focus();
+}
+
+function focus() {
+  [...row.children].forEach((el, i) => el.classList.toggle('focus', i === idx));
+  const step = row.children[0].offsetWidth + parseFloat(getComputedStyle(row).columnGap);
+  row.style.transform = `translateX(${-Math.max(0, Math.min(idx - 2, apps.length - 6)) * step}px)`;
+  if (!tvApp || tvApp.pkg !== apps[idx].pkg) tvSwitchAt = performance.now();
+  tvApp = apps[idx];
+}
+
+function launch() {
+  const a = apps[idx];
+  if (!window.Android) return console.log('launch', a.pkg);
+  a.pkg === '__settings' ? Android.openSettings() : Android.launch(a.pkg);
+}
+
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') idx = Math.min(apps.length - 1, idx + 1);
+  else if (e.key === 'ArrowLeft') idx = Math.max(0, idx - 1);
+  else if (e.key === 'Enter' || e.keyCode === 23) return launch();
+  else return;
+  e.preventDefault(); focus();
+});
+window.reloadApps = loadApps;
+loadApps();
+</script>
+</body>
+</html>
