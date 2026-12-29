@@ -198,8 +198,12 @@ Build APK(s)**. To get the smaller release build, pick the `release` variant in 
 
 ```
 ./gradlew assembleRelease        # macOS / Linux
-gradlew.bat assembleRelease      # Windows
+.\gradlew.bat assembleRelease    # Windows (PowerShell or Command Prompt)
 ```
+
+The build needs to know where the Android SDK is. Android Studio sets this up for you. From the command line, set
+`ANDROID_HOME` to your SDK folder, or create a `local.properties` file in the project folder containing
+`sdk.dir=<path to your SDK>` (on Windows, write the path with forward slashes, e.g. `sdk.dir=C:/Android/Sdk`).
 
 The APK ends up in `app/build/outputs/apk/release/`. Release builds are shrunk with R8 and signed with your local debug key.
 That's fine for installing on your own TV, but not for publishing to the Play Store.
