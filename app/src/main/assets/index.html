@@ -107,17 +107,26 @@ async function locate() {
 
 const wx = { code: null, snowDepth: null, sunrise: null, sunset: null, temp: null }; // filled from Open-Meteo
 const minsOf = s => +s.slice(11, 13) * 60 + +s.slice(14, 16); // "2026-12-28T07:15" -> 435
+// [sunrise, sunset] in minutes on the TV's clock. Near the poles the sun can stay up or down all day: then
+// -60/1500 keeps it day all day, 1500/1500 night all day.
+function sunTimes(j) {
+  const dl = j.daily.daylight_duration[0];
+  if (dl >= 86000) return [-60, 1500]; // midnight sun
+  if (dl <= 0) return [1500, 1500];    // polar night
+  // sun times come in the location's time zone; shift them to the TV's clock in case the two differ
+  const shift = -new Date().getTimezoneOffset() - j.utc_offset_seconds / 60;
+  return [j.daily.sunrise[0], j.daily.sunset[0]].map(t => (minsOf(t) + shift + 1440) % 1440);
+}
 async function fetchWeather() {
   try {
     if (!(await locate())) throw 0;
     if (scene.lat !== loc.lat || scene.lon !== loc.lon) findScenery(); // new place: new view out the window
     const f = ['US', 'LR', 'MM'].includes(country()); // countries that use °F
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=weather_code,snow_depth,temperature_2m&daily=sunrise,sunset&timezone=auto&forecast_days=1${f ? '&temperature_unit=fahrenheit' : ''}`);
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&current=weather_code,snow_depth,temperature_2m&daily=sunrise,sunset,daylight_duration&timezone=auto&forecast_days=1${f ? '&temperature_unit=fahrenheit' : ''}`);
     const j = await r.json();
-    wx.code = j.current.weather_code; wx.snowDepth = j.current.snow_depth; wx.temp = Math.round(j.current.temperature_2m);
-    // sun times come in the location's time zone; shift them to the TV's clock in case the two differ
-    const shift = -new Date().getTimezoneOffset() - j.utc_offset_seconds / 60;
-    wx.sunrise = (minsOf(j.daily.sunrise[0]) + shift + 1440) % 1440; wx.sunset = (minsOf(j.daily.sunset[0]) + shift + 1440) % 1440;
+    const t2 = j.current.temperature_2m;
+    wx.code = j.current.weather_code; wx.snowDepth = j.current.snow_depth; wx.temp = t2 == null ? null : Math.round(t2);
+    [wx.sunrise, wx.sunset] = sunTimes(j);
     tick(); setTimeout(fetchWeather, 15 * 60 * 1000);
   } catch (e) { setTimeout(fetchWeather, 60 * 1000); } // offline (e.g. TV just booted): keep last weather, retry in a minute
 }
@@ -1152,8 +1161,9 @@ function tick() { const d = clock();
   document.getElementById('time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   document.getElementById('date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   if (wx.code != null) {
-    document.getElementById('wx').textContent = [loc.city, wx.temp + '°', wxName(wx.code)].filter(Boolean).join(' · ');
-    document.getElementById('sun').textContent = `☀ ${fmtMins(wx.sunrise)}  ☾ ${fmtMins(wx.sunset)}`;
+    document.getElementById('wx').textContent = [loc.city, wx.temp != null && wx.temp + '°', wxName(wx.code)].filter(Boolean).join(' · ');
+    document.getElementById('sun').textContent = wx.sunrise < 0 ? '☀ Midnight sun' : wx.sunrise >= 1440 ? '☾ Polar night'
+      : `☀ ${fmtMins(wx.sunrise)}  ☾ ${fmtMins(wx.sunset)}`;
   } }
 tick(); setInterval(tick, 1000);
 
@@ -1174,12 +1184,20 @@ function mockArt(w, h, c1, c2, glyph) { const t = document.createElement('canvas
 const MOCK_NP = { Spotify: { title: 'Midnight Fireplace Sessions', subtitle: 'Lo-fi Cabin Band', art: mockArt(300, 300, '#2b5876', '#4e4376', '♫') },
   YouTube: { title: 'Cozy Cabin Snowstorm 4K', subtitle: 'Ambient Nature Channel', art: mockArt(480, 270, '#1e3c72', '#6a85b6', '❄') } };
 
+// runs at start and every time the home screen comes back: the row is rebuilt only when the app list changed,
+// "now playing" is refreshed every time
+let appsRaw;
 function loadApps() {
+  const raw = window.Android ? Android.getApps() : '';
+  if (raw !== appsRaw) { appsRaw = raw; buildRow(raw); }
+  const np = window.Android ? JSON.parse(Android.getNowPlaying()) : MOCK_NP, sig = n => n ? n.title + '|' + n.subtitle + '|' + (n.art || '').length : '';
+  apps.forEach(a => { const n = np[a.pkg]; if (sig(n) === sig(a.np)) return;
+    a.np = n; a.npImg = null;
+    if (n && n.art) { a.npImg = new Image(); a.npImg.onload = () => a.glow = averageColor(a.npImg); a.npImg.src = n.art; } });
+}
+function buildRow(raw) {
   const keep = apps[idx] && apps[idx].pkg;
-  apps = window.Android ? JSON.parse(Android.getApps()) : MOCK.map(([label, color]) => ({ label, color, pkg: label, glow: hex(color) }));
-  const np = window.Android ? JSON.parse(Android.getNowPlaying()) : MOCK_NP;
-  apps.forEach(a => { a.np = np[a.pkg];
-    if (a.np && a.np.art) { a.npImg = new Image(); a.npImg.onload = () => a.glow = averageColor(a.npImg); a.npImg.src = a.np.art; } });
+  apps = raw ? JSON.parse(raw) : MOCK.map(([label, color]) => ({ label, color, pkg: label, glow: hex(color) }));
   apps.push({ label: 'Settings', pkg: '__settings', glyph: '⚙', glow: [120, 140, 180] });
   row.innerHTML = '';
   apps.forEach((a, i) => {
@@ -1217,6 +1235,32 @@ addEventListener('keydown', e => {
 });
 window.reloadApps = loadApps;
 loadApps();
+
+// ---------- self-check: open index.html#selftest and read the browser console ----------
+// Dates checked by hand; run it after changing holidays, window scenes or sun times.
+if (Q.has('selftest')) {
+  const D = (y, m, d, h = 12, mi = 0) => new Date(y, m - 1, d, h, mi), ymd = x => x && `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
+  const ev = (dt, cc) => { const keep = loc.country; loc.country = cc; const s = [...windowEvents(dt)].sort().join(','); loc.country = keep; return s; };
+  const off = -new Date().getTimezoneOffset() * 60, sun = (sr, ss, dl) => sunTimes({ daily: { sunrise: [sr], sunset: [ss], daylight_duration: [dl] }, utc_offset_seconds: off }).join(',');
+  const checks = [
+    ['Easter 2024', ymd(easter(2024)), '2024-3-31'], ['Easter 2025', ymd(easter(2025)), '2025-4-20'], ['Easter 2026', ymd(easter(2026)), '2026-4-5'],
+    ['US Thanksgiving 2026', ymd(thanksgivingDate(2026, 'US')), '2026-11-26'], ['CA Thanksgiving 2026', ymd(thanksgivingDate(2026, 'CA')), '2026-10-12'],
+    ['no Thanksgiving in GB', thanksgivingDate(2026, 'GB'), null],
+    ['New Year 12:00 AM', ev(D(2027, 1, 1, 0, 0), 'US'), 'fireworks,newyear'], ['New Year 12:04 AM', ev(D(2027, 1, 1, 0, 4), 'GB'), 'fireworks,newyear'],
+    ['New Year over at 12:05', ev(D(2027, 1, 1, 0, 5), 'US'), ''], ['not yet at 11:59 PM', ev(D(2026, 12, 31, 23, 59), 'US'), ''],
+    ['no New Year fireworks in Iran', ev(D(2027, 1, 1, 0, 1), 'IR'), ''],
+    ['July 4th US', ev(D(2026, 7, 4, 21), 'US'), 'fireworks'], ['no July 4th in GB', ev(D(2026, 7, 4, 21), 'GB'), ''],
+    ['US turkey', ev(D(2026, 11, 26), 'US'), 'turkey'], ['CA turkey', ev(D(2026, 10, 12), 'CA'), 'turkey'], ['no US turkey in CA', ev(D(2026, 11, 26), 'CA'), ''],
+    ['Easter bunny', ev(D(2026, 4, 5), 'GB'), 'bunny'], ['Santa Christmas Eve night', ev(D(2026, 12, 24, 18), 'GB'), 'santa'],
+    ['no Santa Christmas Eve afternoon', ev(D(2026, 12, 24, 16), 'GB'), ''], ['Santa Christmas Day', ev(D(2026, 12, 25, 9), 'GB'), 'santa'],
+    ['Christmas decor from Dec 1', holiday(D(2026, 12, 1)), 'christmas'], ['Christmas decor to Jan 6', holiday(D(2027, 1, 6)), 'christmas'],
+    ['plant on Jan 7', holiday(D(2027, 1, 7)), 'plant'], ['Halloween', holiday(D(2026, 10, 31)), 'halloween'],
+    ['sun times', sun('2026-12-29T07:20', '2026-12-29T16:43', 33780), '440,1003'],
+    ['midnight sun', sun('2026-06-21T00:00', '2026-06-22T00:00', 86400), '-60,1500'], ['polar night', sun('2026-12-29T00:00', '2026-12-29T00:00', 0), '1500,1500'],
+  ];
+  const bad = checks.filter(([, got, want]) => got !== want);
+  console.log(bad.length ? `SELFTEST FAIL: ${bad.length} of ${checks.length}` : `SELFTEST PASS: ${checks.length} checks`, ...bad.map(([n, got, want]) => `\n  ${n}: got ${got}, want ${want}`));
+}
 </script>
 </body>
 </html>

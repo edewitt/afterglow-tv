@@ -18,10 +18,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private String appsKey, appsJson; // last app list, rebuilt only when apps are installed, removed or updated
 
     @Override
     protected void onCreate(Bundle state) {
@@ -29,7 +32,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true); // caches the looked-up location for a day
+        web.getSettings().setDomStorageEnabled(true); // caches the location and the view out the window
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
         setContentView(web);
@@ -61,7 +64,13 @@ public class MainActivity extends Activity {
             PackageManager pm = getPackageManager();
             Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
             List<ResolveInfo> list = pm.queryIntentActivities(q, 0);
-            list.sort((a, b) -> a.loadLabel(pm).toString().compareToIgnoreCase(b.loadLabel(pm).toString()));
+            // an app's install path changes when it is updated, so this key catches installs, removals and updates
+            StringBuilder key = new StringBuilder();
+            for (ResolveInfo ri : list) key.append(ri.activityInfo.applicationInfo.sourceDir).append('|');
+            if (key.toString().equals(appsKey)) return appsJson;
+            Map<ResolveInfo, String> labels = new HashMap<>();
+            for (ResolveInfo ri : list) labels.put(ri, ri.loadLabel(pm).toString());
+            list.sort((a, b) -> labels.get(a).compareToIgnoreCase(labels.get(b)));
             JSONArray out = new JSONArray();
             for (ResolveInfo ri : list) {
                 if (ri.activityInfo.packageName.equals(getPackageName())) continue;
@@ -69,13 +78,14 @@ public class MainActivity extends Activity {
                     Drawable banner = ri.activityInfo.loadBanner(pm);
                     JSONObject o = new JSONObject();
                     o.put("pkg", ri.activityInfo.packageName);
-                    o.put("label", ri.loadLabel(pm).toString());
+                    o.put("label", labels.get(ri));
                     o.put("banner", banner != null);
                     o.put("icon", toDataUrl(banner != null ? banner : ri.loadIcon(pm)));
                     out.put(o);
                 } catch (Exception ignored) { }
             }
-            return out.toString();
+            appsKey = key.toString(); appsJson = out.toString();
+            return appsJson;
         }
 
         @JavascriptInterface
