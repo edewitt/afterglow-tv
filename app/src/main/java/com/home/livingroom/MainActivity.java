@@ -48,7 +48,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // we are the home screen: there is nowhere to go back to
+        // we are the home screen: there is nowhere to go back to, but Back cancels moving an app
+        web.evaluateJavascript("window.onBack && onBack()", null);
     }
 
     private void start(Intent i) {

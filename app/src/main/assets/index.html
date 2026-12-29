@@ -27,6 +27,12 @@
   .tile.banner .lbl { display: none; }
   .tile .glyph { position: absolute; inset: 0 0 1.4vw; display: flex; align-items: center; justify-content: center; font-size: 2.6vw; }
   .tile.focus { transform: scale(1.12); box-shadow: 0 0 0 .2vw #ffd9a0, 0 0 2vw rgba(255,170,80,.7); }
+  .tile.moving { transform: scale(1.12) translateY(-1.2vw); box-shadow: 0 0 0 .2vw #fff, 0 1.6vw 2vw rgba(0,0,0,.6);
+    animation: wiggle .45s ease-in-out infinite; }
+  @keyframes wiggle { 0%, 100% { rotate: -1.5deg; } 50% { rotate: 1.5deg; } }
+  #hint { position: fixed; left: 0; right: 0; bottom: calc(3.5vh + 10vw); text-align: center; font-size: 1.05vw;
+    text-shadow: 0 .1vw .5vw #000; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #hint.on { opacity: .9; }
 </style>
 </head>
 <body>
@@ -34,6 +40,7 @@
 <div id="shade"></div>
 <div id="clock"><div id="time"></div><div id="date"></div><div id="wx"></div><div id="sun"></div></div>
 <div id="row"><div id="apps"></div></div>
+<div id="hint">◀ ▶ move &nbsp;·&nbsp; OK drop &nbsp;·&nbsp; Back cancel</div>
 <script>
 // ---------- settings ----------
 // Location for weather and sunrise/sunset. Leave null to look it up from the internet connection (IP),
@@ -1197,7 +1204,8 @@ function loadApps() {
 }
 function buildRow(raw) {
   const keep = apps[idx] && apps[idx].pkg;
-  apps = raw ? JSON.parse(raw) : MOCK.map(([label, color]) => ({ label, color, pkg: label, glow: hex(color) }));
+  apps = applyOrder(raw ? JSON.parse(raw) : MOCK.map(([label, color]) => ({ label, color, pkg: label, glow: hex(color) })));
+  setMoving(false);
   apps.push({ label: 'Settings', pkg: '__settings', glyph: '⚙', glow: [120, 140, 180] });
   row.innerHTML = '';
   apps.forEach((a, i) => {
@@ -1206,8 +1214,8 @@ function buildRow(raw) {
     else el.style.background = a.color ? `linear-gradient(135deg, ${a.color}, #15131a)` : 'rgba(40,36,48,.85)';
     if (a.glyph) el.innerHTML = `<div class="glyph">${a.glyph}</div>`;
     const l = document.createElement('div'); l.className = 'lbl'; l.textContent = a.label; el.appendChild(l);
-    el.onclick = () => { idx = i; focus(); launch(); };
-    row.appendChild(el);
+    el.onclick = () => { idx = apps.indexOf(a); focus(); launch(); };
+    a.el = el; row.appendChild(el);
   });
   idx = Math.max(0, apps.findIndex(a => a.pkg === keep)); focus();
 }
@@ -1226,12 +1234,50 @@ function launch() {
   a.pkg === '__settings' ? Android.openSettings() : Android.launch(a.pkg);
 }
 
+// ---------- reordering: hold OK on an app to pick it up, ◀ ▶ to move it, OK to drop, Back to cancel ----------
+const HOLD_MS = 600;
+let press = null, moving = false, orderBefore = null;
+// saved order first; apps it hasn't seen yet (just installed) go at the end, A-Z as Android lists them
+function applyOrder(list) {
+  let saved = []; try { saved = JSON.parse(localStorage.appOrder || '[]'); } catch (e) { }
+  const pos = new Map(saved.map((p, i) => [p, i]));
+  return list.map((a, i) => [a, pos.has(a.pkg) ? pos.get(a.pkg) : 1e6 + i]).sort((x, y) => x[1] - y[1]).map(x => x[0]);
+}
+function setMoving(on) {
+  moving = on; document.getElementById('hint').classList.toggle('on', on);
+  apps.forEach((a, i) => a.el && a.el.classList.toggle('moving', on && i === idx));
+}
+function pickUp() { if (apps[idx].pkg === '__settings') return; orderBefore = apps.slice(); setMoving(true); }
+function moveBy(d) {
+  const j = idx + d; if (j < 0 || j >= apps.length - 1) return; // Settings stays last
+  [apps[idx], apps[j]] = [apps[j], apps[idx]];
+  row.insertBefore(apps[Math.min(idx, j)].el, apps[Math.max(idx, j)].el);
+  idx = j; focus(); setMoving(true);
+}
+function drop() { setMoving(false); localStorage.appOrder = JSON.stringify(apps.filter(a => a.pkg !== '__settings').map(a => a.pkg)); }
+function cancelMove() {
+  const a = apps[idx]; apps = orderBefore; apps.forEach(x => row.appendChild(x.el));
+  idx = apps.indexOf(a); focus(); setMoving(false);
+}
+window.onBack = () => { if (moving) cancelMove(); }; // MainActivity forwards the remote's Back button here
+
 addEventListener('keydown', e => {
-  if (e.key === 'ArrowRight') idx = Math.min(apps.length - 1, idx + 1);
-  else if (e.key === 'ArrowLeft') idx = Math.max(0, idx - 1);
-  else if (e.key === 'Enter' || e.keyCode === 23) return launch();
-  else return;
-  e.preventDefault(); focus();
+  const ok = e.key === 'Enter' || e.keyCode === 23;
+  if (ok) { e.preventDefault(); // short press opens the app (or drops a moving one) on key up; holding picks it up
+    if (!e.repeat && !press) press = { timer: setTimeout(() => { press.held = true; if (!moving) pickUp(); }, HOLD_MS) };
+    return; }
+  if (e.key === 'Escape') return onBack(); // browser preview: Esc = Back
+  const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!d) return;
+  e.preventDefault();
+  if (moving) return moveBy(d);
+  idx = Math.max(0, Math.min(apps.length - 1, idx + d)); focus();
+});
+addEventListener('keyup', e => {
+  if (!(e.key === 'Enter' || e.keyCode === 23) || !press) return;
+  clearTimeout(press.timer); const held = press.held; press = null;
+  if (held) return; // the hold already picked it up
+  moving ? drop() : launch();
 });
 window.reloadApps = loadApps;
 loadApps();

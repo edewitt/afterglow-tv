@@ -62,10 +62,13 @@ they show your real apps. The town and weather were set by hand for each shot.</
 
 ### Your apps
 
-- Every TV app installed on your TV appears in a row along the bottom, sorted A to Z. These are the same apps as in Google
+- Every TV app installed on your TV appears in a row along the bottom, sorted A to Z until you rearrange them. These are the same apps as in Google
   TV's "Your apps" list.
 - Each tile uses the app's wide TV banner if it has one, or its icon and name if not.
 - Use **left/right** on the remote to move between apps and **OK** to open one. The last tile opens the TV's **Settings**.
+- **Rearrange your apps:** hold **OK** on an app until it lifts and wiggles. Then press **left/right** to move it, and
+  **OK** to drop it there, or **Back** to cancel. The order is saved on the TV. Newly installed apps are added at the end,
+  and the Settings tile always stays last.
 - Apps you install or remove appear or disappear the next time you return to the home screen.
 - **Back** does nothing on the home screen, so you can't back out of it by accident.
 
