@@ -758,7 +758,8 @@ function candle(c, x, y, t, seed, fl) {
 // blossom, bare; before(): drawn after the sky and before the hills (stars, rainbows, fireworks)
 const NIGHT = { sky: ['#0b1433', '#2b3a6b'], far: '#26304f', field: '#323c5c', lake: '#1d2747', sun: '#f2eed8', sunR: 9 };
 const PAINT = {
-  winter: { sky: ['#93a9bf', '#e3e9ef'], far: '#c3cfdb', field: '#f1f4f8', lake: '#d3dee9', sun: '#fff8e8', pines: true },
+  winter: { ...NIGHT, far: '#9fb0c8', field: '#e3e9f1', lake: '#b9c7d8', pines: true, before: (c, x, y, w, h, r) => pStars(c, x, y, w, h, r),
+    after: (c, x, y, w, h) => cabin(c, x + w * .58, y + h * .82) },
   spring: { sky: ['#86bfe6', '#e8f4fb'], far: '#97c48f', field: '#a7d685', sun: '#fff3b0', crown: ['#7fbf68', '#6aae58'], blossom: true },
   summer: { sky: ['#4b9bd9', '#c3e5f7'], far: '#5b9660', field: '#d6c05a', sun: '#ffe17a', crown: ['#3f8a44', '#57a65a'] },
   autumn: { sky: ['#e39e66', '#f5dcb6'], far: '#b2734a', field: '#c78a3f', sun: '#f6c35a', crown: ['#d65f2a', '#e9a23b'] } };
@@ -779,27 +780,62 @@ const HOLIDAY_ART = {
       for (const [ex, col, band] of [[.4, '#9ad4f5', '#f6d55c'], [.5, '#f6b2cf', '#b48be8'], [.62, '#c9f0a8', '#f28bb3'], [.74, '#f6d55c', '#7fc4f0'], [.84, '#d9c2f5', '#ffffff']]) {
         const cx = x + w * ex, cy = y + h * (.88 + r() * .05);
         c.fillStyle = col; c.beginPath(); c.ellipse(cx, cy, 6, 8, 0, 0, 7); c.fill(); c.fillStyle = band; c.fillRect(cx - 6, cy - 1.5, 12, 3); } } },
-  july4: { ...NIGHT, before: (c, x, y, w, h, r) => { pStars(c, x, y, w, h, r);
-      burst(c, x + w * .25, y + h * .3, 24, '#ff4d5e', r); burst(c, x + w * .5, y + h * .2, 22, '#ffffff', r); burst(c, x + w * .76, y + h * .32, 24, '#4d8dff', r); } },
+  july4: { sky: ['#e9875e', '#fcdcaa'], far: '#5b8f5e', field: '#86b95e', lake: 'rgba(84,140,190,.85)', sun: '#ffd27a', sunR: 10,
+    before: (c, x, y, w, h, r) => { burst(c, x + w * .22, y + h * .3, 12, '#ff4d5e', r); burst(c, x + w * .4, y + h * .22, 10, '#ffffff', r); },
+    after: (c, x, y, w, h) => {
+      c.strokeStyle = '#5a4030'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y + 6); c.quadraticCurveTo(x + w / 2, y + 26, x + w, y + 6); c.stroke();
+      for (let i = 0; i < 14; i++) { const t = (i + .5) / 14, bx = x + w * t, by = y + 6 + 40 * t * (1 - t); // bunting along the sagging string
+        c.fillStyle = ['#d23a48', '#f4f0e6', '#2f5aa8'][i % 3]; c.beginPath(); c.moveTo(bx - 7, by); c.lineTo(bx + 7, by); c.lineTo(bx, by + 12); c.fill(); }
+      const bx = x + w * .28, by = y + h * .88; // checkered picnic blanket and a watermelon slice
+      c.save(); c.translate(bx, by); c.transform(1, 0, -.6, .45, 0, 0);
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? '#f4f0e6' : '#d23a48'; c.fillRect(-30 + i * 10, -20 + j * 10, 10, 10); }
+      c.restore();
+      c.fillStyle = '#3e8a3a'; c.beginPath(); c.arc(bx + 2, by - 6, 8, 0, Math.PI); c.fill();
+      c.fillStyle = '#ef4a5a'; c.beginPath(); c.arc(bx + 2, by - 6, 6.5, 0, Math.PI); c.fill();
+      c.fillStyle = '#222'; for (const dx of [-2, 2, 5]) c.fillRect(bx + dx, by - 4, 1.2, 1.6); } },
   halloween: { sky: ['#2a1640', '#e07a3a'], far: '#3a2440', field: '#2c2030', lake: '#40305a', sun: '#ffb347', sunR: 20, bare: true,
     after: (c, x, y, w, h) => { for (const [bx, by, s] of [[.6, .2, 1], [.68, .3, .7], [.52, .32, .6]]) bat(c, x + w * bx, y + h * by, s);
       lantern(c, x + w * .6, y + h * .86); } },
-  thanksgiving: { ...PAINT.autumn, after: (c, x, y, w, h) => {
-      for (const bx of [.45, .62]) { c.fillStyle = '#e2b54f'; c.beginPath(); c.ellipse(x + w * bx, y + h * .84, 15, 10, 0, 0, 7); c.fill();
-        c.strokeStyle = 'rgba(120,80,20,.5)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x + w * bx, y + h * .84, 9, 6, 0, 0, 7); c.stroke(); }
-      for (const px of [.76, .82, .88]) { c.fillStyle = '#e8792b'; c.beginPath(); c.ellipse(x + w * px, y + h * .9, 7, 5.5, 0, 0, 7); c.fill();
-        c.fillStyle = '#4a6b2a'; c.fillRect(x + w * px - 1, y + h * .9 - 8, 2, 3); } } },
-  christmas: { ...NIGHT, far: '#9fb0c8', field: '#e3e9f1', lake: '#b9c7d8', pines: true,
-    before: (c, x, y, w, h, r) => pStars(c, x, y, w, h, r),
-    after: (c, x, y, w, h, r) => { // fairy lights on the pines and a cabin with a lit window
-      for (const [tx, s] of PINES) { const bx = x + w * tx, by = y + h * .86;
-        for (let i = 0; i < 6; i++) { const f = .2 + r() * .7; c.fillStyle = ['#ff5b5b', '#ffd55b', '#5bc8ff', '#7dff8a'][i % 4];
-          c.beginPath(); c.arc(bx + (r() - .5) * 30 * s * f, by - 70 * s * (1 - f), 1.8, 0, 7); c.fill(); } }
-      const hx = x + w * .58, hy = y + h * .82;
-      c.fillStyle = '#5a3a26'; c.fillRect(hx - 20, hy - 18, 40, 18);
-      c.fillStyle = '#f4f7fa'; c.beginPath(); c.moveTo(hx - 25, hy - 16); c.lineTo(hx, hy - 34); c.lineTo(hx + 25, hy - 16); c.fill();
-      c.fillStyle = '#ffd27a'; c.fillRect(hx - 12, hy - 13, 8, 7); c.fillRect(hx + 5, hy - 13, 8, 7);
-      c.fillStyle = rad(c, hx, hy - 10, 30, ['rgba(255,210,122,.35)', 'rgba(255,210,122,0)']); c.fillRect(hx - 30, hy - 40, 60, 60); } } };
+  thanksgiving: { ...PAINT.autumn, noLake: true, after: (c, x, y, w, h) => {
+      for (const [gx, gy] of [[.5, .16], [.54, .2], [.58, .24], [.46, .2], [.42, .24]]) { // geese flying south
+        c.strokeStyle = '#5a3a2a'; c.lineWidth = 1.5; c.beginPath(); const px = x + w * gx, py = y + h * gy;
+        c.moveTo(px - 5, py - 2); c.lineTo(px, py); c.lineTo(px + 5, py - 2); c.stroke(); }
+      for (const [sx, s] of [[.44, 1], [.6, .85]]) { // corn shocks: bundled stalks tied near the top
+        const bx = x + w * sx, by = y + h * .9, th = 52 * s;
+        c.fillStyle = '#c9a05a'; c.beginPath(); c.moveTo(bx, by - th); c.lineTo(bx + 16 * s, by); c.lineTo(bx - 16 * s, by); c.fill();
+        c.strokeStyle = 'rgba(110,75,30,.55)'; c.lineWidth = 1; c.beginPath();
+        for (let i = -3; i <= 3; i++) { c.moveTo(bx, by - th * .9); c.lineTo(bx + i * 5 * s, by); } c.stroke();
+        c.fillStyle = '#8a5a2a'; c.fillRect(bx - 5 * s, by - th * .66, 10 * s, 3); }
+      for (const [px, pr] of [[.74, 9], [.83, 7], [.9, 10], [.79, 6]]) { const cx = x + w * px, cy = y + h * .92;
+        c.fillStyle = '#e8792b'; c.beginPath(); c.ellipse(cx, cy - pr * .7, pr, pr * .75, 0, 0, 7); c.fill();
+        c.strokeStyle = 'rgba(150,60,10,.5)'; c.beginPath(); c.ellipse(cx, cy - pr * .7, pr * .45, pr * .75, 0, 0, 7); c.stroke();
+        c.fillStyle = '#4a6b2a'; c.fillRect(cx - 1, cy - pr * 1.6, 2, 4); } } },
+  christmas: { sky: ['#1c2350', '#7a5f93'], far: '#8d9cbf', field: '#e6ecf4', sun: null,
+    before: (c, x, y, w, h, r) => pStars(c, x, y, w, h * .6, r),
+    after: (c, x, y, w, h, r) => { // a big decorated tree in the snow, presents and a snowman
+      const tx = x + w * .55, ty = y + h * .9;
+      c.fillStyle = '#5a3a26'; c.fillRect(tx - 4, ty - 10, 8, 10);
+      c.fillStyle = '#2f6a45';
+      for (const [t, b, hw] of [[.4, .0, 34], [.62, .3, 27], [.88, .58, 19]]) { c.beginPath(); c.moveTo(tx, ty - 105 * t - 22);
+        c.lineTo(tx + hw, ty - 8 - 105 * b); c.lineTo(tx - hw, ty - 8 - 105 * b); c.fill(); }
+      for (let i = 0; i < 22; i++) { const f = r(), yy = ty - 12 - f * 90, half = 32 * (1 - f) + 3;
+        c.fillStyle = ['#ff5b5b', '#ffd55b', '#5bc8ff', '#f0f0f0'][i % 4]; c.beginPath(); c.arc(tx + (r() - .5) * 2 * half * .85, yy, 2.2, 0, 7); c.fill(); }
+      const sy = ty - 118; c.fillStyle = rad(c, tx, sy, 24, ['rgba(255,225,120,.6)', 'rgba(255,225,120,0)']); c.fillRect(tx - 24, sy - 24, 48, 48);
+      c.fillStyle = '#ffd95b'; c.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 3.5 : 8; c.lineTo(tx + Math.cos(a) * rr, sy + Math.sin(a) * rr); } c.fill();
+      for (const [ox, bw, bh, col] of [[-30, 14, 11, '#c9343d'], [20, 16, 9, '#3b7fc4'], [36, 10, 12, '#e0b43a']]) {
+        c.fillStyle = col; c.fillRect(tx + ox, ty - bh, bw, bh); c.fillStyle = '#f4f0e6'; c.fillRect(tx + ox + bw / 2 - 1.5, ty - bh, 3, bh); }
+      const mx = x + w * .2, my = y + h * .9; c.fillStyle = '#f7f9fc'; // snowman
+      for (const [dy, rr] of [[-12, 13], [-32, 9.5], [-47, 7]]) { c.beginPath(); c.arc(mx, my + dy, rr, 0, 7); c.fill(); }
+      c.fillStyle = '#c9343d'; c.fillRect(mx - 8, my - 41, 16, 3.5); c.fillRect(mx + 3, my - 41, 4, 10);
+      c.fillStyle = '#e8792b'; c.beginPath(); c.moveTo(mx, my - 48); c.lineTo(mx + 8, my - 46); c.lineTo(mx, my - 45); c.fill();
+      c.fillStyle = '#222'; c.fillRect(mx - 8, my - 56, 16, 3); c.fillRect(mx - 5, my - 66, 10, 10); } } };
+function cabin(c, hx, hy) {
+  c.fillStyle = '#5a3a26'; c.fillRect(hx - 20, hy - 18, 40, 18);
+  c.fillStyle = '#f4f7fa'; c.beginPath(); c.moveTo(hx - 25, hy - 16); c.lineTo(hx, hy - 34); c.lineTo(hx + 25, hy - 16); c.fill();
+  c.fillStyle = '#ffd27a'; c.fillRect(hx - 12, hy - 13, 8, 7); c.fillRect(hx + 5, hy - 13, 8, 7);
+  c.fillStyle = rad(c, hx, hy - 10, 30, ['rgba(255,210,122,.35)', 'rgba(255,210,122,0)']); c.fillRect(hx - 30, hy - 40, 60, 60);
+}
 const PINES = [[.12, 1], [.24, .75], [.9, .85]];
 // which holiday painting to show: only on the day itself, all day, with the same country rules as the window
 function paintingDay(d) {
@@ -843,7 +879,7 @@ function painting(c, theme) {
   c.lineTo(x + w, y + h); c.lineTo(x, y + h); c.fill();
   c.fillStyle = p.field; c.beginPath(); c.moveTo(x, y + h * .76); c.quadraticCurveTo(x + w * .5, y + h * .62, x + w, y + h * .78);
   c.lineTo(x + w, y + h); c.lineTo(x, y + h); c.fill();
-  if (p.lake !== undefined || p.crown || p.pines || p.bare) {
+  if (!p.noLake && (p.lake !== undefined || p.crown || p.pines || p.bare)) {
     c.fillStyle = p.lake || 'rgba(84,140,190,.85)'; c.beginPath(); c.ellipse(x + w * .55, y + h * .86, w * .2, h * .05, 0, 0, 7); c.fill(); }
   if (p.pines) for (const [tx, s] of PINES) { const bx = x + w * tx, by = y + h * .86, th = 70 * s;
     c.fillStyle = '#2d473c'; c.beginPath(); c.moveTo(bx, by - th); c.lineTo(bx + 18 * s, by); c.lineTo(bx - 18 * s, by); c.fill();

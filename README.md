@@ -95,8 +95,8 @@ example `adb shell input keyevent KEYCODE_SETTINGS`. The names are `KEYCODE_MENU
 
 ### The painting over the fireplace
 
-- A framed landscape hangs above the mantel and changes with the seasons, like the view out the window: snowy pines in
-  winter, a tree in leaf with blossoms in spring, golden fields in summer and orange trees in autumn.
+- A framed landscape hangs above the mantel and changes with the seasons, like the view out the window: a snowy night with
+  pines and a cabin in winter, a tree in leaf with blossoms in spring, golden fields in summer and orange trees in autumn.
 - It follows your hemisphere, so it's summer in the painting in January in Australia.
 - On a holiday it shows a special painting for that whole day only, then goes back to the season the next day. It uses
   the same country rules as the rest of the holidays:
@@ -107,10 +107,10 @@ example `adb shell input keyevent KEYCODE_SETTINGS`. The names are `KEYCODE_MENU
   | Feb 14 | Pink sky with floating hearts | Everywhere |
   | Mar 17 | Rainbow over green hills with a pot of gold | Everywhere |
   | Easter Sunday | Spring hills with painted eggs | Everywhere |
-  | Jul 4 | Red, white and blue fireworks | US only |
+  | Jul 4 | A picnic by the lake at sunset, with bunting and a couple of fireworks | US only |
   | Oct 31 | Big moon, bare tree, bats and a jack-o'-lantern | Everywhere |
-  | Thanksgiving | Autumn field with hay bales and pumpkins | US (4th Thursday of Nov), Canada (2nd Monday of Oct) |
-  | Dec 25 | Snowy night with lit pines and a cabin | Everywhere |
+  | Thanksgiving | Autumn field with corn shocks, pumpkins and geese flying south | US (4th Thursday of Nov), Canada (2nd Monday of Oct) |
+  | Dec 25 | A decorated tree with a star and presents in the snow, and a snowman | Everywhere |
 
 ### The window: real time, weather and seasons
 
