@@ -9,6 +9,8 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
 
+import org.json.JSONObject;
+
 /**
  * Shared constants, optional manual overrides, deterministic PRNG, and color/math helpers.
  */
@@ -162,6 +164,11 @@ public final class Config {
     public static void setShader(Paint p, Shader s) {
         p.setAlpha(255);
         p.setShader(s);
+    }
+
+    /** Safe JSONObject string read: returns fallback when key is absent or JSON null (Android optString returns "null"). */
+    public static String optStr(JSONObject o, String key, String fallback) {
+        return o.isNull(key) ? fallback : o.optString(key, fallback);
     }
 
     /** Parses a scenery string like "city-mountains" or "suburbs hills" into [nearOrNull, far]. */

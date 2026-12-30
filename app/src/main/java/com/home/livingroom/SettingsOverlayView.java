@@ -26,7 +26,7 @@ import java.util.Locale;
 public final class SettingsOverlayView extends FrameLayout {
 
     public interface Listener {
-        void onPrefsChanged(boolean weatherRefreshNeeded);
+        void onPrefsChanged();
         void onClosed();
     }
 
@@ -212,13 +212,13 @@ public final class SettingsOverlayView extends FrameLayout {
     private void cycleOption(int row, int dir) {
         if (row == 1) {
             prefs.setNear(nextOpt(NEAR_OPTS, prefs.getNear(), dir));
-            listener.onPrefsChanged(false);
+            listener.onPrefsChanged();
         } else if (row == 2) {
             prefs.setFar(nextOpt(FAR_OPTS, prefs.getFar(), dir));
-            listener.onPrefsChanged(false);
+            listener.onPrefsChanged();
         } else if (row == 3) {
             prefs.setUnit(nextOpt(UNIT_OPTS, prefs.getUnit(), dir));
-            listener.onPrefsChanged(true);
+            listener.onPrefsChanged();
         }
     }
 
@@ -252,7 +252,7 @@ public final class SettingsOverlayView extends FrameLayout {
             weather.clearWeatherSnapshot();
             weather.fetchWeather();
         }
-        listener.onPrefsChanged(false);
+        listener.onPrefsChanged();
         render();
     }
 

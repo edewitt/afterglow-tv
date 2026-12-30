@@ -51,6 +51,10 @@ public final class DecorRenderer {
 
     private static final float[][] TIERS = {{778, 88, 112}, {708, 72, 106}, {642, 56, 100}, {582, 40, 96}};
     private static final int[][] LIGHT_COLS = {{255, 80, 80}, {255, 210, 90}, {110, 190, 255}, {120, 255, 150}};
+    private static final int[] PLANT_LEAF_COLS = {Color.parseColor("#2f6b3a"), Color.parseColor("#3f8a4b")};
+    private static final int[] EASTER_LEAF_COLS = {Color.parseColor("#3f8a4b")};
+    private static final int[] SHAFT_NIGHT = {130, 160, 255};
+    private static final int[] SHAFT_DAY = {255, 245, 225};
     private static final int[] LAYER_N = {5, 6, 5};
     private static final float[] LAYER_W = {76f, 52f, 30f};
     private static final float[] LAYER_H = {185f, 145f, 95f};
@@ -326,15 +330,10 @@ public final class DecorRenderer {
         float f = (1f + Config.nz(t * 9f + seed) * 0.12f) * L;
         float sw = Config.nz(t * 4f + seed) * 1.5f;
         addPaint.setStyle(Paint.Style.FILL);
-        if (lampRoomGlow != null) {
-            addBmpPaint.setAlpha(Math.min(255, Math.round(0.35f * L * 255f)));
-            tmpRect.set(x - 60f, y - 68f, x + 60f, y + 52f);
-            c.drawBitmap(lampRoomGlow, null, tmpRect, addBmpPaint);
-            addBmpPaint.setAlpha(255);
-        }
+        drawGlowBmp(c, lampRoomGlow, x, y - 8f, 60f, 0.35f * L);
         if (t - fl.litAt < 0.5f) {
             float k = 1f - (t - fl.litAt) / 0.5f;
-            drawGlow(c, x, y - 8f, 30f, Config.argb(255, 230, 160, k * 0.8f));
+            drawGlowBmp(c, lampRoomGlow, x, y - 8f, 30f, k * 0.8f);
         }
         float fh = Math.max(1f, 18f * f);
         c.save();
@@ -346,11 +345,12 @@ public final class DecorRenderer {
         addPaint.setShader(null);
     }
 
-    private void drawGlow(Canvas c, float x, float y, float r, int col) {
-        addPaint.setStyle(Paint.Style.FILL);
-        Config.setShader(addPaint, Config.radial(x, y, r, col, Color.TRANSPARENT));
-        c.drawRect(x - r, y - r, x + r, y + r, addPaint);
-        addPaint.setShader(null);
+    private void drawGlowBmp(Canvas c, Bitmap glow, float x, float y, float r, float alpha) {
+        if (glow == null || alpha <= 0.004f) return;
+        addBmpPaint.setAlpha(Math.max(0, Math.min(255, Math.round(alpha * 255f))));
+        tmpRect.set(x - r, y - r, x + r, y + r);
+        c.drawBitmap(glow, null, tmpRect, addBmpPaint);
+        addBmpPaint.setAlpha(255);
     }
 
     public void drawDecor(Canvas c, float t, WeatherService.Environment e, float k) {
@@ -364,7 +364,7 @@ public final class DecorRenderer {
             case "easter": drawEasterDecor(c, t); break;
             default:
                 drawPot(c, 0);
-                drawLeaves(c, t, 9, new int[]{Color.parseColor("#2f6b3a"), Color.parseColor("#3f8a4b")}, 75f);
+                drawLeaves(c, t, 9, PLANT_LEAF_COLS, 75f);
                 break;
         }
     }
@@ -475,13 +475,7 @@ public final class DecorRenderer {
             int gs = Math.max(2, (int) Math.ceil(28f * k));
             for (int i = 0; i < 4; i++) {
                 if (lightGlows[i] != null) lightGlows[i].recycle();
-                Bitmap lb = Bitmap.createBitmap(gs, gs, Bitmap.Config.ARGB_8888);
-                Canvas hc = new Canvas(lb);
-                hc.scale(k, k);
-                Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
-                gp.setShader(Config.radial(14, 14, 14, Config.argb(LIGHT_COLS[i], 0.35f), Color.TRANSPARENT));
-                hc.drawRect(0, 0, 28, 28, gp);
-                lightGlows[i] = lb;
+                lightGlows[i] = Config.makeGlowBitmap(gs, Config.argb(LIGHT_COLS[i], 0.35f), Color.TRANSPARENT);
             }
         }
         c.drawBitmap(treeBmp, null, treeDestRect, bmpPaint);
@@ -500,7 +494,7 @@ public final class DecorRenderer {
         addBmpPaint.setAlpha(255);
 
         float pulse = 0.8f + 0.2f * (float) Math.sin(t * 2f);
-        drawGlow(c, 940, 478, 60f, Config.argb(255, 220, 120, 0.35f * pulse));
+        drawGlowBmp(c, lampRoomGlow, 940f, 478f, 60f, 0.35f * pulse);
         p.setColor(Color.parseColor("#ffd84a"));
         path.reset();
         for (int i = 0; i < 10; i++) {
@@ -541,7 +535,7 @@ public final class DecorRenderer {
         path.quadTo(x, y + ry * 0.85f, x - rx * 0.55f, y + ry * 0.25f);
         path.close();
         c.drawPath(path, p);
-        drawGlow(c, x, y, rx * 2.4f, Config.argb(255, 150, 40, 0.22f * f));
+        drawGlowBmp(c, fireRoomGlow, x, y, rx * 2.4f, 0.22f * f);
     }
 
     private void drawHalloween(Canvas c, float t) {
@@ -666,7 +660,7 @@ public final class DecorRenderer {
             path.close();
             c.drawPath(path, p);
         }
-        drawLeaves(c, t, 5, new int[]{Color.parseColor("#3f8a4b")}, 40f);
+        drawLeaves(c, t, 5, EASTER_LEAF_COLS, 40f);
         float[] ex = {868, 1002, 1030};
         int[] eCol = {Color.parseColor("#9ad4f5"), Color.parseColor("#f6b2cf"), Color.parseColor("#c9f0a8")};
         int[] sCol = {Color.parseColor("#f6d55c"), Color.parseColor("#b48be8"), Color.parseColor("#f28bb3")};
@@ -726,7 +720,7 @@ public final class DecorRenderer {
         addBmpPaint.setAlpha(255);
 
         // Window light shaft on floor
-        Config.mix(new int[]{130, 160, 255}, new int[]{255, 245, 225}, e.day, tmpRgb);
+        Config.mix(SHAFT_NIGHT, SHAFT_DAY, e.day, tmpRgb);
         addPaint.setStyle(Paint.Style.FILL);
         addPaint.setColor(Config.argb(tmpRgb, 0.045f + 0.13f * sun));
         path.reset();

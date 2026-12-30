@@ -110,7 +110,7 @@ public final class WeatherService {
     public volatile Double snowDepth = null;
     public volatile Integer sunriseMins = null;
     public volatile Integer sunsetMins = null;
-    public volatile Integer temp = null;
+    public volatile Double tempC = null;
 
     public volatile String sceneNear = "suburbs";
     public volatile String sceneFar = "flat";
@@ -186,8 +186,17 @@ public final class WeatherService {
         return overrides.code != null ? overrides.code : wxCode;
     }
 
+    static int toDisplayTemp(double celsius, boolean fahrenheit) {
+        return (int) Math.round(fahrenheit ? (celsius * 9.0 / 5.0 + 32.0) : celsius);
+    }
+
     public Integer displayTemp() {
-        return overrides.temp != null ? overrides.temp : temp;
+        if (overrides.temp != null) return overrides.temp;
+        Double c = tempC;
+        if (c == null) return null;
+        String unitPref = prefs.getUnit();
+        boolean f = "auto".equals(unitPref) ? usesFahrenheit() : "F".equals(unitPref);
+        return toDisplayTemp(c, f);
     }
 
     public boolean isDateOverridden() {
@@ -281,18 +290,15 @@ public final class WeatherService {
                         || sceneLat != qLat || sceneLon != qLon) {
                     findScenery();
                 }
-                String unitPref = prefs.getUnit();
-                boolean f = "auto".equals(unitPref) ? usesFahrenheit() : "F".equals(unitPref);
                 String url = "https://api.open-meteo.com/v1/forecast?latitude=" + qLat
                         + "&longitude=" + qLon
                         + "&current=weather_code,snow_depth,temperature_2m"
-                        + "&daily=sunrise,sunset,daylight_duration&timezone=auto&forecast_days=1"
-                        + (f ? "&temperature_unit=fahrenheit" : "");
+                        + "&daily=sunrise,sunset,daylight_duration&timezone=auto&forecast_days=1";
                 JSONObject j = fetchJson(url);
                 JSONObject cur = j.getJSONObject("current");
                 wxCode = cur.isNull("weather_code") ? null : cur.getInt("weather_code");
                 snowDepth = cur.isNull("snow_depth") ? null : cur.getDouble("snow_depth");
-                temp = cur.isNull("temperature_2m") ? null : (int) Math.round(cur.getDouble("temperature_2m"));
+                tempC = cur.isNull("temperature_2m") ? null : cur.getDouble("temperature_2m");
                 int[] srss = parseSunTimes(j);
                 sunriseMins = srss[0];
                 sunsetMins = srss[1];
@@ -420,9 +426,9 @@ public final class WeatherService {
                 if (res != null && res.length() > 0) {
                     for (int i = 0; i < res.length(); i++) {
                         JSONObject g = res.getJSONObject(i);
-                        String name = g.optString("name", "");
-                        String admin1 = g.optString("admin1", "");
-                        String cc = g.optString("country_code", "");
+                        String name = Config.optStr(g, "name", "");
+                        String admin1 = Config.optStr(g, "admin1", "");
+                        String cc = Config.optStr(g, "country_code", "");
                         String sub = (!admin1.isEmpty() && !cc.isEmpty())
                                 ? (admin1 + ", " + cc)
                                 : (!admin1.isEmpty() ? admin1 : cc);
@@ -443,7 +449,7 @@ public final class WeatherService {
     public void clearWeatherSnapshot() {
         wxCode = null;
         snowDepth = null;
-        temp = null;
+        tempC = null;
         sunriseMins = null;
         sunsetMins = null;
     }
@@ -494,8 +500,8 @@ public final class WeatherService {
                 if (ok && !j.isNull("latitude") && !j.isNull("longitude")) {
                     lat = j.getDouble("latitude");
                     lon = j.getDouble("longitude");
-                    city = j.optString("city", null);
-                    locCountry = j.optString("country_code", null);
+                    city = Config.optStr(j, "city", null);
+                    locCountry = Config.optStr(j, "country_code", null);
                     prefs.setCachedLocation(new PrefsStore.CachedLocation(
                             lat, lon, city, locCountry, System.currentTimeMillis()));
                     return true;

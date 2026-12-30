@@ -73,10 +73,10 @@ public final class PrefsStore {
         try {
             JSONObject o = new JSONObject(raw);
             return new Town(
-                    o.optString("name", ""),
+                    Config.optStr(o, "name", ""),
                     o.getDouble("lat"),
                     o.getDouble("lon"),
-                    o.optString("country", "")
+                    Config.optStr(o, "country", "")
             );
         } catch (Exception ignored) {
             return null;
@@ -131,8 +131,8 @@ public final class PrefsStore {
             return new CachedLocation(
                     o.getDouble("lat"),
                     o.getDouble("lon"),
-                    o.optString("city", null),
-                    o.optString("country", null),
+                    Config.optStr(o, "city", null),
+                    Config.optStr(o, "country", null),
                     o.optLong("at", 0L)
             );
         } catch (Exception ignored) {
@@ -163,8 +163,8 @@ public final class PrefsStore {
         try {
             JSONObject o = new JSONObject(raw);
             return new CachedScenery(
-                    o.optString("near", "suburbs"),
-                    o.optString("far", "flat"),
+                    Config.optStr(o, "near", "suburbs"),
+                    Config.optStr(o, "far", "flat"),
                     o.getDouble("lat"),
                     o.getDouble("lon"),
                     o.optLong("at", 0L)

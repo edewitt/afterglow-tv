@@ -21,6 +21,7 @@ public final class DogController {
     private static final int FUR_L = Color.parseColor("#ecc993");
     private static final int EAR = Color.parseColor("#7a4f1e");
     private static final int INK = Color.parseColor("#24170e");
+    private static final float[][] DOG_LEGS = {{-36f, 0f}, {-22f, (float) Math.PI}, {26f, (float) Math.PI}, {40f, 0f}};
 
     private static final class Spot {
         final float x, y, dir;
@@ -467,8 +468,7 @@ public final class DogController {
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setColor(FUR_D);
         p.setStrokeWidth(10f);
-        float[][] legs = {{-36f, 0f}, {-22f, (float) Math.PI}, {26f, (float) Math.PI}, {40f, 0f}};
-        for (float[] leg : legs) {
+        for (float[] leg : DOG_LEGS) {
             float lx = leg[0], ph = leg[1];
             float top = -40f - bob + (lx > 0f ? low : 0f);
             float a = moving ? (float) Math.sin(phase + ph) * (run ? 0.6f : 0.35f) : 0f;

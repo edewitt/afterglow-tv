@@ -127,6 +127,13 @@ public final class SelfTest {
         eq("scenery fields default far", sc3[0] + "," + sc3[1], "fields,flat");
         eq("scenery null", Config.parseScenery(null), null);
 
+        // Temperature unit conversion & hemisphere seasons
+        eq("temp 0C to F", WeatherService.toDisplayTemp(0.0, true), 32);
+        eq("temp 22.2C to F", WeatherService.toDisplayTemp(22.2, true), 72);
+        eq("temp 22.2C to C", WeatherService.toDisplayTemp(22.2, false), 22);
+        eq("season Jan north", HolidayCalendar.season(cal(2026, 1, 15, 12, 0), 41.88), "winter");
+        eq("season Jan south", HolidayCalendar.season(cal(2026, 1, 15, 12, 0), -33.87), "summer");
+
         System.out.println("SELFTEST PASS: " + passed + " checks");
     }
 }

@@ -79,9 +79,9 @@ public class MainActivity extends Activity {
 
         settingsView = new SettingsOverlayView(this, prefs, weather, new SettingsOverlayView.Listener() {
             @Override
-            public void onPrefsChanged(boolean weatherRefreshNeeded) {
+            public void onPrefsChanged() {
                 roomView.invalidateWindowStill();
-                if (weatherRefreshNeeded) weather.fetchWeather();
+                clockView.updateText();
             }
 
             @Override
@@ -135,6 +135,7 @@ public class MainActivity extends Activity {
         super.onPause();
         // Pause animation and release offscreen bitmaps so foreground apps get maximum RAM/GPU
         appRowView.resetOkState();
+        appRowView.onBack();
         roomView.onHide();
         clockView.stop();
     }
