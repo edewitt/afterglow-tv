@@ -3,6 +3,8 @@ package com.home.livingroom;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -50,6 +52,11 @@ public final class DecorRenderer {
 
     private static final float[][] TIERS = {{778, 88, 112}, {708, 72, 106}, {642, 56, 100}, {582, 40, 96}};
     private static final int[][] LIGHT_COLS = {{255, 80, 80}, {255, 210, 90}, {110, 190, 255}, {120, 255, 150}};
+    private static final int[] LAYER_N = {5, 6, 5};
+    private static final float[] LAYER_W = {76f, 52f, 30f};
+    private static final float[] LAYER_H = {185f, 145f, 95f};
+    private static final int[][] LAYER_RGB = {{255, 70, 20}, {255, 140, 30}, {255, 230, 140}};
+    private static final float[] LAYER_O = {0.5f, 0.6f, 0.75f};
 
     private final List<float[]> ornaments = new ArrayList<>(); // [x, y, color]
     private final List<float[]> lights = new ArrayList<>();    // [x, y]
@@ -71,9 +78,14 @@ public final class DecorRenderer {
     private final RectF tmpRect = new RectF();
     private final RectF fireGlowRect = new RectF(1420 - 720, 720 - 720, 1420 + 720, 720 + 720);
     private final RectF lampGlowRect = new RectF(110 - 560, 420 - 560, 110 + 560, 420 + 560);
+    private final RectF emberGlowRect = new RectF(1420 - 110, 786 - 110, 1420 + 110, 786 + 110);
+    private final RectF hearthGlowRect = new RectF(1420 - 160, 788 - 160, 1420 + 160, 788 + 160);
     private final Bitmap[] lightGlows = new Bitmap[4];
     private Bitmap fireRoomGlow;
     private Bitmap lampRoomGlow;
+    private final LinearGradient[] flameShaders = new LinearGradient[3];
+    private final LinearGradient candleFlameShader;
+    private final Matrix shaderMatrix = new Matrix();
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint addPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -90,6 +102,14 @@ public final class DecorRenderer {
         addBmpPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
         screenPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SCREEN));
         Config.buildArchPath(archPath);
+        for (int li = 0; li < 3; li++) {
+            int[] rgb = LAYER_RGB[li];
+            float o = LAYER_O[li];
+            flameShaders[li] = Config.linear(0f, 0f, 0f, -1f,
+                    Config.argb(rgb, o), Config.argb(rgb, o * 0.6f), Config.argb(rgb, 0f));
+        }
+        candleFlameShader = Config.linear(0f, 0f, 0f, -1f,
+                Color.argb(255, 255, 240, 180), Color.argb(230, 255, 160, 50), Color.argb(0, 255, 120, 30));
 
         for (int i = 0; i < embers.length; i++) {
             Ember e = new Ember();
@@ -230,13 +250,13 @@ public final class DecorRenderer {
             c.drawCircle(s.x + (float) Math.sin(t + s.p) * 10f, s.y, s.r, p);
         }
 
-        // Embers glow on logs
+        // Embers glow on logs (reusing pre-rendered glow texture)
         addPaint.setStyle(Paint.Style.FILL);
         float ember = 0.7f + 0.3f * (float) Math.sin(t * 1.3);
-        Config.setShader(addPaint, Config.radial(1420, 786, 110,
-                Config.argb(255, 90, 30, 0.35f * ember * (1f - L0 * 0.5f)), Color.argb(0, 255, 60, 20)));
-        c.drawRect(1300, 680, 1540, 800, addPaint);
-        addPaint.setShader(null);
+        if (fireRoomGlow != null) {
+            addBmpPaint.setAlpha(Math.min(255, Math.round(0.35f * ember * (1f - L0 * 0.5f) * 255f)));
+            c.drawBitmap(fireRoomGlow, null, emberGlowRect, addBmpPaint);
+        }
 
         if (t - fireFlame.litAt < 0.8f) {
             float k = 1f - (t - fireFlame.litAt) / 0.8f;
@@ -247,32 +267,29 @@ public final class DecorRenderer {
         }
 
         if (L0 > 0.02f) {
-            Config.setShader(addPaint, Config.radial(1420, base, 160,
-                    Config.argb(255, 140, 40, 0.55f * L0), Color.argb(0, 255, 80, 20)));
-            c.drawRect(1290, 620, 1550, 800, addPaint);
-
-            int[] layerN = {5, 6, 5};
-            float[] layerW = {76f, 52f, 30f};
-            float[] layerH = {185f, 145f, 95f};
-            int[][] layerRgb = {{255, 70, 20}, {255, 140, 30}, {255, 230, 140}};
-            float[] layerO = {0.5f, 0.6f, 0.75f};
+            if (fireRoomGlow != null) {
+                addBmpPaint.setAlpha(Math.min(255, Math.round(0.55f * L0 * 255f)));
+                c.drawBitmap(fireRoomGlow, null, hearthGlowRect, addBmpPaint);
+            }
 
             for (int li = 0; li < 3; li++) {
-                int n = layerN[li];
-                int[] rgb = layerRgb[li];
-                float o = layerO[li];
+                int n = LAYER_N[li];
+                LinearGradient shader = flameShaders[li];
                 for (int i = 0; i < n; i++) {
                     float seed = i * 7.3f + li * 13f;
                     float bx = 1335f + (i + 0.5f) * (170f / n) + Config.nz(t * 1.3f + seed) * 8f;
-                    float h = layerH[li] * L0 * (0.65f + 0.35f * (Config.nz(t * 4f + seed) * 0.5f + 0.5f));
-                    float w = layerW[li] * (0.5f + 0.5f * L0) * (0.8f + 0.2f * Config.nz(t * 5f + seed));
-                    Config.setShader(addPaint, Config.linear(0, base, 0, base - h,
-                            Config.argb(rgb, o), Config.argb(rgb, o * 0.6f), Config.argb(rgb, 0f)));
+                    float h = LAYER_H[li] * L0 * (0.65f + 0.35f * (Config.nz(t * 4f + seed) * 0.5f + 0.5f));
+                    float w = LAYER_W[li] * (0.5f + 0.5f * L0) * (0.8f + 0.2f * Config.nz(t * 5f + seed));
+                    shaderMatrix.setScale(1f, Math.max(1f, h));
+                    shaderMatrix.postTranslate(0f, base);
+                    shader.setLocalMatrix(shaderMatrix);
+                    Config.setShader(addPaint, shader);
                     drawTongue(c, addPaint, bx, base, w, h, Config.nz(t * 3f + seed) * 22f * L0);
                 }
             }
             addPaint.setShader(null);
         }
+        addBmpPaint.setAlpha(255);
 
         // Rising embers
         for (Ember e : embers) {
@@ -319,15 +336,22 @@ public final class DecorRenderer {
         float f = (1f + Config.nz(t * 9f + seed) * 0.12f) * L;
         float sw = Config.nz(t * 4f + seed) * 1.5f;
         addPaint.setStyle(Paint.Style.FILL);
-        Config.setShader(addPaint, Config.radial(x, y - 8f, 60f, Config.argb(255, 190, 90, 0.35f * L), Color.argb(0, 255, 150, 60)));
-        c.drawRect(x - 60, y - 68, x + 60, y + 52, addPaint);
+        if (lampRoomGlow != null) {
+            addBmpPaint.setAlpha(Math.min(255, Math.round(0.35f * L * 255f)));
+            tmpRect.set(x - 60f, y - 68f, x + 60f, y + 52f);
+            c.drawBitmap(lampRoomGlow, null, tmpRect, addBmpPaint);
+            addBmpPaint.setAlpha(255);
+        }
         if (t - fl.litAt < 0.5f) {
             float k = 1f - (t - fl.litAt) / 0.5f;
             drawGlow(c, x, y - 8f, 30f, Config.argb(255, 230, 160, k * 0.8f));
         }
-        Config.setShader(addPaint, Config.linear(0, y, 0, y - 18f * f,
-                Color.argb(255, 255, 240, 180), Color.argb(230, 255, 160, 50), Color.argb(0, 255, 120, 30)));
-        drawTongue(c, addPaint, x, y, 8f, 18f * f, sw);
+        float fh = Math.max(1f, 18f * f);
+        shaderMatrix.setScale(1f, fh);
+        shaderMatrix.postTranslate(0f, y);
+        candleFlameShader.setLocalMatrix(shaderMatrix);
+        Config.setShader(addPaint, candleFlameShader);
+        drawTongue(c, addPaint, x, y, 8f, fh, sw);
         addPaint.setShader(null);
     }
 

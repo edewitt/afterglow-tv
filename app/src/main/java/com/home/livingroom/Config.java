@@ -96,19 +96,11 @@ public final class Config {
         return out;
     }
 
-    public static int[] mix(int[] a, int[] b, float t) {
-        return mix(a, b, t, new int[3]);
-    }
-
     public static int[] shade(int[] a, float f, int[] out) {
         out[0] = (int) (a[0] * f);
         out[1] = (int) (a[1] * f);
         out[2] = (int) (a[2] * f);
         return out;
-    }
-
-    public static int[] shade(int[] a, float f) {
-        return shade(a, f, new int[3]);
     }
 
     public static int argb(int r, int g, int b, float alpha) {

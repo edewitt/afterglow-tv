@@ -76,7 +76,7 @@ public final class AppRowView extends FrameLayout {
 
     private final List<AppEntry> apps = new ArrayList<>();
     private List<AppEntry> orderBefore = null;
-    private String appsKey = "";
+    private volatile String appsKey = "";
     private int idx = 0;
     private boolean moving = false;
 
@@ -134,13 +134,14 @@ public final class AppRowView extends FrameLayout {
     }
 
     public void destroy() {
-        main.removeCallbacks(holdRunnable);
+        main.removeCallbacksAndMessages(null);
         stopWiggle();
         loader.shutdownNow();
     }
 
     /** Queries Leanback apps off the UI thread and rebuilds only when installs/updates change. */
     public void reloadApps() {
+        if (loader.isShutdown()) return;
         final Context ctx = getContext().getApplicationContext();
         final String selfPkg = ctx.getPackageName();
         loader.execute(() -> {
@@ -154,6 +155,7 @@ public final class AppRowView extends FrameLayout {
             }
             final String newKey = key.toString();
             if (newKey.equals(appsKey)) return;
+            appsKey = newKey;
 
             Map<ResolveInfo, String> labels = new HashMap<>();
             for (ResolveInfo ri : list) {
@@ -176,8 +178,7 @@ public final class AppRowView extends FrameLayout {
             ordered.add(new AppEntry(SETTINGS_PKG, "Settings", false, null, "⚙"));
 
             main.post(() -> {
-                appsKey = newKey;
-                rebuildRow(ordered);
+                if (!loader.isShutdown()) rebuildRow(ordered);
             });
         });
     }

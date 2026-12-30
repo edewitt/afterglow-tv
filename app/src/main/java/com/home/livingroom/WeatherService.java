@@ -159,8 +159,7 @@ public final class WeatherService {
     }
 
     public void destroy() {
-        main.removeCallbacks(weatherRetryTask);
-        main.removeCallbacks(sceneryRetryTask);
+        main.removeCallbacksAndMessages(null);
         io.shutdownNow();
     }
 
@@ -194,24 +193,22 @@ public final class WeatherService {
         return overrides.month != null || overrides.day != null || overrides.year != null;
     }
 
-    public Integer displaySunriseMins() {
-        if (!isDateOverridden() && sunriseMins != null) return sunriseMins;
-        Calendar cal = currentCalendar();
+    private int[] estimatedSunTimes(Calendar cal) {
         Double effLat = overrides.lat != null ? overrides.lat : lat;
         int doy = cal.get(Calendar.DAY_OF_YEAR) - 1;
         float hemi = (effLat != null && effLat < 0) ? -1f : 1f;
         float dayLen = (float) (720.0 + 180.0 * Math.cos((doy - 172.0) / 365.0 * Math.PI * 2.0) * hemi);
-        return Math.round(750f - dayLen / 2f);
+        return new int[]{Math.round(750f - dayLen / 2f), Math.round(750f + dayLen / 2f)};
+    }
+
+    public Integer displaySunriseMins() {
+        if (!isDateOverridden() && sunriseMins != null) return sunriseMins;
+        return estimatedSunTimes(currentCalendar())[0];
     }
 
     public Integer displaySunsetMins() {
         if (!isDateOverridden() && sunsetMins != null) return sunsetMins;
-        Calendar cal = currentCalendar();
-        Double effLat = overrides.lat != null ? overrides.lat : lat;
-        int doy = cal.get(Calendar.DAY_OF_YEAR) - 1;
-        float hemi = (effLat != null && effLat < 0) ? -1f : 1f;
-        float dayLen = (float) (720.0 + 180.0 * Math.cos((doy - 172.0) / 365.0 * Math.PI * 2.0) * hemi);
-        return Math.round(750f + dayLen / 2f);
+        return estimatedSunTimes(currentCalendar())[1];
     }
 
     public Calendar currentCalendar() {
@@ -271,18 +268,28 @@ public final class WeatherService {
     }
 
     public void fetchWeather() {
+        if (io.isShutdown()) return;
         main.removeCallbacks(weatherRetryTask);
         io.execute(() -> {
             try {
-                if (!locateSync()) throw new IllegalStateException("no location");
+                boolean previewLoc = overrides.lat != null && overrides.lon != null;
+                double qLat, qLon;
+                if (previewLoc) {
+                    qLat = overrides.lat;
+                    qLon = overrides.lon;
+                } else {
+                    if (!locateSync()) throw new IllegalStateException("no location");
+                    qLat = lat;
+                    qLon = lon;
+                }
                 if (sceneLat == null || sceneLon == null
-                        || !sceneLat.equals(lat) || !sceneLon.equals(lon)) {
+                        || sceneLat != qLat || sceneLon != qLon) {
                     findScenery();
                 }
                 String unitPref = prefs.getUnit();
                 boolean f = "auto".equals(unitPref) ? usesFahrenheit() : "F".equals(unitPref);
-                String url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat
-                        + "&longitude=" + lon
+                String url = "https://api.open-meteo.com/v1/forecast?latitude=" + qLat
+                        + "&longitude=" + qLon
                         + "&current=weather_code,snow_depth,temperature_2m"
                         + "&daily=sunrise,sunset,daylight_duration&timezone=auto&forecast_days=1"
                         + (f ? "&temperature_unit=fahrenheit" : "");
@@ -295,11 +302,12 @@ public final class WeatherService {
                 sunriseMins = srss[0];
                 sunsetMins = srss[1];
                 main.post(() -> {
+                    if (io.isShutdown()) return;
                     if (listener != null) listener.onWeatherUpdated();
                     main.postDelayed(weatherRetryTask, 15 * 60 * 1000L);
                 });
             } catch (Exception ignored) {
-                main.postDelayed(weatherRetryTask, 60 * 1000L);
+                if (!io.isShutdown()) main.postDelayed(weatherRetryTask, 60 * 1000L);
             }
         });
     }
@@ -309,29 +317,39 @@ public final class WeatherService {
             applySceneryString(Config.SCENERY);
             return;
         }
-        if (sceneBusy) return;
+        if (sceneBusy || io.isShutdown()) return;
         sceneBusy = true;
         main.removeCallbacks(sceneryRetryTask);
         io.execute(() -> {
             try {
-                if (!locateSync()) {
-                    main.postDelayed(sceneryRetryTask, 60 * 1000L);
-                    return;
-                }
-                PrefsStore.CachedScenery cached = prefs.getCachedScenery();
-                if (cached != null && cached.lat == lat && cached.lon == lon
-                        && System.currentTimeMillis() - cached.at < 30L * 86400_000L) {
-                    sceneNear = cached.near;
-                    sceneFar = cached.far;
-                    sceneLat = cached.lat;
-                    sceneLon = cached.lon;
-                    notifyListener();
-                    return;
+                boolean previewLoc = overrides.lat != null && overrides.lon != null;
+                double baseLat, baseLon;
+                String qCity;
+                if (previewLoc) {
+                    baseLat = overrides.lat;
+                    baseLon = overrides.lon;
+                    qCity = overrides.city;
+                } else {
+                    if (!locateSync()) {
+                        if (!io.isShutdown()) main.postDelayed(sceneryRetryTask, 60 * 1000L);
+                        return;
+                    }
+                    baseLat = lat;
+                    baseLon = lon;
+                    qCity = city;
+                    PrefsStore.CachedScenery cached = prefs.getCachedScenery();
+                    if (cached != null && cached.lat == baseLat && cached.lon == baseLon
+                            && System.currentTimeMillis() - cached.at < 30L * 86400_000L) {
+                        sceneNear = cached.near;
+                        sceneFar = cached.far;
+                        sceneLat = cached.lat;
+                        sceneLon = cached.lon;
+                        notifyListener();
+                        return;
+                    }
                 }
 
                 // Relief across 25 km and 50 km rings
-                double baseLat = lat;
-                double baseLon = lon;
                 double cosL = Math.cos(Math.toRadians(baseLat));
                 StringBuilder lats = new StringBuilder(String.format(Locale.US, "%.3f", baseLat));
                 StringBuilder lons = new StringBuilder(String.format(Locale.US, "%.3f", baseLon));
@@ -356,9 +374,9 @@ public final class WeatherService {
                 String far = relief > 900 ? "mountains" : relief > 250 ? "hills" : "flat";
 
                 Integer pop = null;
-                if (city != null && !city.isEmpty()) {
+                if (qCity != null && !qCity.isEmpty()) {
                     String qUrl = "https://geocoding-api.open-meteo.com/v1/search?name="
-                            + URLEncoder.encode(city, "UTF-8") + "&count=10";
+                            + URLEncoder.encode(qCity, "UTF-8") + "&count=10";
                     JSONObject gObj = fetchJson(qUrl);
                     JSONArray res = gObj.optJSONArray("results");
                     if (res != null) {
@@ -379,10 +397,12 @@ public final class WeatherService {
                 sceneFar = far;
                 sceneLat = baseLat;
                 sceneLon = baseLon;
-                prefs.setCachedScenery(new PrefsStore.CachedScenery(near, far, baseLat, baseLon, System.currentTimeMillis()));
+                if (!previewLoc) {
+                    prefs.setCachedScenery(new PrefsStore.CachedScenery(near, far, baseLat, baseLon, System.currentTimeMillis()));
+                }
                 notifyListener();
             } catch (Exception ignored) {
-                main.postDelayed(sceneryRetryTask, 60 * 1000L);
+                if (!io.isShutdown()) main.postDelayed(sceneryRetryTask, 60 * 1000L);
             } finally {
                 sceneBusy = false;
             }
@@ -391,7 +411,7 @@ public final class WeatherService {
 
     public void searchTowns(String query, TownSearchCallback cb) {
         final String trimmed = query == null ? "" : query.trim();
-        if (trimmed.isEmpty()) return;
+        if (trimmed.isEmpty() || io.isShutdown()) return;
         io.execute(() -> {
             List<TownOption> out = new ArrayList<>();
             out.add(new TownOption("Automatic", "from the internet connection", null, true));
@@ -424,20 +444,20 @@ public final class WeatherService {
     }
 
     public void clearLocationCacheAndRefresh() {
+        lat = null;
+        lon = null;
         city = null;
         locCountry = null;
+        wxCode = null;
+        temp = null;
+        sunriseMins = null;
+        sunsetMins = null;
         prefs.setCachedLocation(null);
+        notifyListener();
         fetchWeather();
     }
 
     private boolean locateSync() {
-        if (overrides.lat != null && overrides.lon != null) {
-            lat = overrides.lat;
-            lon = overrides.lon;
-            if (overrides.city != null) city = overrides.city;
-            if (overrides.country != null) locCountry = overrides.country;
-            return true;
-        }
         if (Config.LAT != null && Config.LON != null) {
             lat = Config.LAT;
             lon = Config.LON;
@@ -503,17 +523,57 @@ public final class WeatherService {
         return h * 60 + m;
     }
 
+    static int[] parseSunTimes(String srIso, String ssIso, double daylightSec,
+                               int localOffsetMin, int remoteOffsetMin) {
+        if (daylightSec >= 86000.0) return new int[]{-60, 1500}; // midnight sun
+        if (daylightSec <= 0.0) return new int[]{1500, 1500};    // polar night
+        int shift = localOffsetMin - remoteOffsetMin;
+        int sr = Math.floorMod(parseMinsOf(srIso) + shift, 1440);
+        int ss = Math.floorMod(parseMinsOf(ssIso) + shift, 1440);
+        return new int[]{sr, ss};
+    }
+
     private static int[] parseSunTimes(JSONObject j) throws Exception {
         JSONObject daily = j.getJSONObject("daily");
         double dl = daily.getJSONArray("daylight_duration").getDouble(0);
-        if (dl >= 86000.0) return new int[]{-60, 1500}; // midnight sun
-        if (dl <= 0.0) return new int[]{1500, 1500};    // polar night
         int localOffsetMin = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000;
         int remoteOffsetMin = j.optInt("utc_offset_seconds", localOffsetMin * 60) / 60;
-        int shift = localOffsetMin - remoteOffsetMin;
-        int sr = (parseMinsOf(daily.getJSONArray("sunrise").getString(0)) + shift + 1440) % 1440;
-        int ss = (parseMinsOf(daily.getJSONArray("sunset").getString(0)) + shift + 1440) % 1440;
-        return new int[]{sr, ss};
+        return parseSunTimes(
+                daily.getJSONArray("sunrise").getString(0),
+                daily.getJSONArray("sunset").getString(0),
+                dl, localOffsetMin, remoteOffsetMin);
+    }
+
+    /** Returns [day, dusk, sunF, moonF], handling normal, polar, and cross-midnight (sr > ss) cycles. */
+    static float[] computeSolarState(float mins, float sr, float ss) {
+        float tw = 40f;
+        if (sr < 0f) return new float[]{1f, 0f, mins / 1440f, -1f};        // midnight sun
+        if (sr >= 1440f) return new float[]{0f, 0f, -1f, mins / 1440f};    // polar night
+
+        float daySpan = ss >= sr ? (ss - sr) : (1440f - sr + ss);
+        float nightSpan = Math.max(1f, 1440f - daySpan);
+        float sinceSr = ((mins - sr) % 1440f + 1440f) % 1440f;
+
+        float dSr = Math.min(sinceSr, 1440f - sinceSr);
+        float toSs = Math.abs(sinceSr - daySpan);
+        float dSs = Math.min(toSs, 1440f - toSs);
+        float dusk = Math.max(0f, 1f - Math.min(dSr, dSs) / tw);
+
+        float day, sunF, moonF;
+        if (sinceSr <= daySpan) {
+            day = Config.smooth((sinceSr + tw) / (2f * tw))
+                    * Config.smooth((daySpan - sinceSr + tw) / (2f * tw));
+            sunF = sinceSr / Math.max(1f, daySpan);
+            moonF = -1f;
+        } else {
+            float afterSs = sinceSr - daySpan;
+            float beforeSr = 1440f - sinceSr;
+            day = Math.max(Config.smooth((tw - afterSs) / (2f * tw)),
+                    Config.smooth((tw - beforeSr) / (2f * tw)));
+            sunF = -1f;
+            moonF = afterSs / nightSpan;
+        }
+        return new float[]{day, dusk, sunF, moonF};
     }
 
     private static JSONObject fetchJson(String urlStr) throws Exception {
@@ -543,20 +603,10 @@ public final class WeatherService {
                 + cal.get(Calendar.MINUTE)
                 + cal.get(Calendar.SECOND) / 60f;
         Double effLat = overrides.lat != null ? overrides.lat : lat;
-        int doy = cal.get(Calendar.DAY_OF_YEAR) - 1;
-        float hemi = (effLat != null && effLat < 0) ? -1f : 1f;
-        float dayLen = (float) (720.0 + 180.0 * Math.cos((doy - 172.0) / 365.0 * Math.PI * 2.0) * hemi);
-        boolean dateOverridden = overrides.month != null || overrides.day != null || overrides.year != null;
-        float sr = (!dateOverridden && sunriseMins != null) ? sunriseMins : (750f - dayLen / 2f);
-        float ss = (!dateOverridden && sunsetMins != null) ? sunsetMins : (750f + dayLen / 2f);
-        float tw = 40f;
-
-        float day = Config.smooth((mins - sr + tw) / (2f * tw)) * Config.smooth((ss + tw - mins) / (2f * tw));
-        float dusk = Math.max(0f, 1f - Math.min(Math.abs(mins - sr), Math.abs(mins - ss)) / tw);
-        float span = Math.max(1f, ss - sr);
-        float sunF = (mins - sr) / span;
-        float nightSpan = Math.max(1f, 1440f - (ss - sr));
-        float moonF = ((mins - ss + 1440f) % 1440f) / nightSpan;
+        int[] est = (!isDateOverridden() && sunriseMins != null && sunsetMins != null)
+                ? new int[]{sunriseMins, sunsetMins} : estimatedSunTimes(cal);
+        float[] solar = computeSolarState(mins, est[0], est[1]);
+        float day = solar[0], dusk = solar[1], sunF = solar[2], moonF = solar[3];
 
         String season = HolidayCalendar.season(cal, effLat);
         boolean hasCodeOverride = overrides.code != null;

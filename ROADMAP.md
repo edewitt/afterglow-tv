@@ -118,11 +118,8 @@ Done:
 - **Pure-Java native Android `Canvas` rendering (removed `WebView`):** eliminated Chromium startup and ~82–105 MB of
   WebView RAM, cutting cold start from 2,854 ms to **1,116 ms** (2.56× faster), active CPU from ~116% to **34.3%**
   (81% CPU idle), and >33 ms frame drops from 21.36% to **0.00%**.
-- **Pre-rendered steady room glows:** floor lamp, fireplace room glow, and Christmas light glows are pre-rendered into
-  reusable bitmaps drawn with alpha instead of allocating `RadialGradient`s every frame.
+- **Pre-rendered steady glows & reusable flame shaders:** floor lamp, fireplace room glow, hearth glow, and Christmas
+  light glows are pre-rendered into reusable bitmaps, fire/candle flame shaders are reused via `Matrix` transforms, and
+  `Environment` is cached once per second instead of allocating `Calendar`/shader objects every frame.
 - **Direct `Drawable` app banners** loaded on a background thread (no PNG/Base64 encoding), 30 fps pacing, 1280 px
   drawing, 1-Hz window scenery cache, seasonal painting cache, and offscreen bitmaps recycled in `onPause()`.
-
-Still open:
-- **Pre-bake fire tongue gradients:** `DecorRenderer.drawFire()` still creates per-tongue `LinearGradient` shaders on
-  each frame; pre-caching or sharing flame shaders could trim the remaining ~10 ms GPU time even further.

@@ -251,7 +251,7 @@ public final class SettingsOverlayView extends FrameLayout {
         } else {
             weather.fetchWeather();
         }
-        listener.onPrefsChanged(true);
+        listener.onPrefsChanged(false);
         render();
     }
 

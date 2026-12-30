@@ -121,7 +121,12 @@ public final class ClockOverlayView extends LinearLayout {
                 else if (sr >= 1440) sun = "☾ Polar night";
                 else sun = "☀ " + WeatherService.fmtMins(sr) + "  ☾ " + WeatherService.fmtMins(ss);
                 setIfChanged(sunView, sun);
+            } else {
+                setIfChanged(sunView, "");
             }
+        } else {
+            setIfChanged(wxView, "");
+            setIfChanged(sunView, "");
         }
     }
 

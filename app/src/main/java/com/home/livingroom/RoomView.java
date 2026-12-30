@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -14,6 +13,8 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.SystemClock;
 import android.view.View;
+
+import java.util.Calendar;
 
 /**
  * Full-screen native Canvas view rendering the entire cozy living room at a steady 30 fps.
@@ -40,6 +41,9 @@ public final class RoomView extends View {
     private boolean running = false;
     private long lastFrameMs = 0L;
     private long startMs = SystemClock.uptimeMillis();
+    private WeatherService.Environment cachedEnv;
+    private long envAtMs = -10_000L;
+    private final Calendar handCal = Calendar.getInstance();
 
     private final Runnable frameTicker = new Runnable() {
         @Override
@@ -63,15 +67,18 @@ public final class RoomView extends View {
     }
 
     public void invalidateWindowStill() {
+        cachedEnv = null;
         windowRenderer.invalidateStill();
     }
 
     /** Called when live ADB preview overrides change so flames and dog timers react immediately. */
     public void onPreviewApplied() {
-        float t = (SystemClock.uptimeMillis() - startMs) / 1000f;
-        WeatherService.Environment e = weather.computeEnvironment();
-        decorRenderer.applyPreviewFlames(t, e);
-        dog.syncTimeSpeed(t, e.timeSpeed);
+        long now = SystemClock.uptimeMillis();
+        float t = (now - startMs) / 1000f;
+        cachedEnv = weather.computeEnvironment();
+        envAtMs = now;
+        decorRenderer.applyPreviewFlames(t, cachedEnv);
+        dog.syncTimeSpeed(t, cachedEnv.timeSpeed);
         windowRenderer.invalidateStill();
         invalidate();
     }
@@ -137,7 +144,18 @@ public final class RoomView extends View {
         lastFrameMs = now;
         float t = (now - startMs) / 1000f;
 
-        WeatherService.Environment e = weather.computeEnvironment();
+        if (cachedEnv == null || now - envAtMs >= 1000L) {
+            cachedEnv = weather.computeEnvironment();
+            envAtMs = now;
+        }
+        WeatherService.Environment e = cachedEnv;
+        Calendar clockCal;
+        if (weather.overrides.hour != null) {
+            clockCal = e.cal;
+        } else {
+            handCal.setTimeInMillis(System.currentTimeMillis());
+            clockCal = handCal;
+        }
 
         // Cover-fit 16:9 virtual space (1920x1080) onto the screen
         float vw = getWidth(), vh = getHeight();
@@ -167,7 +185,7 @@ public final class RoomView extends View {
 
         // 6. Corner decoration, wall clock hands, room dog
         decorRenderer.drawDecor(canvas, t, e, drawK);
-        decorRenderer.drawClockHands(canvas, e.cal);
+        decorRenderer.drawClockHands(canvas, clockCal);
         dog.drawRoom(canvas, t);
 
         // 7. Ambient room lighting (daylight, fire glow, lamp glow, window shaft, dust motes)

@@ -93,7 +93,6 @@ public class MainActivity extends Activity {
         setContentView(root);
         applyPreviewIntent(getIntent());
         weather.start();
-        appRowView.reloadApps();
     }
 
     @Override
@@ -104,13 +103,12 @@ public class MainActivity extends Activity {
     }
 
     private void applyPreviewIntent(Intent intent) {
+        boolean hadLoc = weather.overrides.lat != null || weather.overrides.lon != null;
         if (!weather.overrides.applyFromIntent(intent)) return;
         roomView.onPreviewApplied();
         clockView.updateText();
-        if (weather.overrides.lat != null && weather.overrides.lon != null) {
-            weather.fetchWeather();
-            weather.findScenery();
-        } else if (intent != null && intent.getBooleanExtra("reset", false)) {
+        boolean hasLoc = weather.overrides.lat != null && weather.overrides.lon != null;
+        if (hasLoc || hadLoc || weather.overrides.wasReset) {
             weather.fetchWeather();
             weather.findScenery();
         }
