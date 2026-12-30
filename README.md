@@ -367,9 +367,11 @@ app/src/main/
 - **`MainActivity`** registers as a home screen and shows `index.html` full screen. It gives the page a small bridge to
   Android, which can list the installed TV apps with their banners and icons, open an app or Settings, and read what's
   been playing. It remembers the app list and only rebuilds it when an app is installed, removed or updated, so coming
-  back to the home screen is quick. It also passes the remote's Back button to the page.
-- **`index.html`** draws everything on a canvas, in code, with no image files. The room is drawn once and kept, and the
-  moving parts are redrawn every frame: the sky, the window, the fire, the dog and the TV. It also handles the app row,
+  back to the home screen is quick. It also passes the remote's Back button to the page, and pauses the page while
+  another app is on screen so the room never slows that app down.
+- **`index.html`** draws everything on a canvas, in code, with no image files. The room is drawn once and kept. The view
+  outside, with its fence and tree, is redrawn once a second. The moving parts are redrawn 30 times a second: the sky,
+  snow and rain, the fire, the dog and the TV. It also handles the app row,
   including rearranging, and saves your app order, location and view in the web view's local storage.
 - **`MediaListener`** is a notification listener service that watches Android's media sessions. Whenever an app starts or
   changes what's playing, it saves the title and a small copy of the artwork for that app, so the fireplace TV can show it

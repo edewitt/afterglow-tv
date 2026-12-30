@@ -43,8 +43,16 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        // stop animating while another app is on screen, so the room doesn't slow that app down
+        web.onPause(); web.pauseTimers();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        web.resumeTimers(); web.onResume();
         // pick up apps installed/removed while we were in the background
         web.evaluateJavascript("window.reloadApps && reloadApps()", null);
     }
