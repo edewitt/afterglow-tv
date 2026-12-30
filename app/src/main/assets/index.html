@@ -1281,6 +1281,7 @@ function cancelMove() {
   const a = apps[idx]; apps = orderBefore; apps.forEach(x => row.appendChild(x.el));
   idx = apps.indexOf(a); focus(); setMoving(false);
 }
+window.onMenu = () => { if (pp) closePrefs(); else if (!moving) openPrefs(); }; // the remote's ☰ button
 window.onBack = () => { if (pp) prefsBack(); else if (moving) cancelMove(); }; // MainActivity forwards the remote's Back button here
 
 addEventListener('keydown', e => {

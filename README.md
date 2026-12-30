@@ -73,6 +73,24 @@ they show your real apps. The town and weather were set by hand for each shot.</
 - Apps you install, update or remove show up the next time you return to the home screen.
 - On the home screen, **Back** only cancels moving an app, so you can't back out of the home screen by accident.
 
+### Remote buttons
+
+| Button | On the Afterglow home screen |
+|---|---|
+| ◀ ▶ | Move between apps (or move an app you've picked up) |
+| OK | Open the app. Hold it to pick the app up and move it; hold it on ⚙ for Afterglow's settings |
+| Back | Cancel moving an app, or close Afterglow's settings. Otherwise nothing: there's nothing behind the home screen |
+| ⚙ Settings | The TV's settings |
+| ☰ Menu | Open or close Afterglow's settings |
+| Search 🔍 | The TV's search / Assistant |
+| Guide, TV, DVR | The live TV app, if your TV has one |
+| ⏯ ⏭ ⏮ ⏩ ⏪ ⏹ | Control whatever was last playing, for example music still going behind the home screen |
+| Home, Power, Volume, Mute, Input, Assistant, YouTube, Netflix | Handled by the TV itself, as before |
+
+Not every remote has every button. To test a button your remote doesn't have, send it from your computer with ADB, for
+example `adb shell input keyevent KEYCODE_SETTINGS`. The names are `KEYCODE_MENU`, `KEYCODE_SEARCH`, `KEYCODE_GUIDE`,
+`KEYCODE_TV` and `KEYCODE_MEDIA_PLAY_PAUSE`.
+
 ### The TV over the fireplace
 
 - When you move to an app, the TV above the mantel flickers with a burst of static. Then it shows that app, and the wall

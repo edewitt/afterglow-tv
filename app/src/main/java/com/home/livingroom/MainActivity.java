@@ -8,6 +8,8 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.media.AudioManager;
+import android.media.tv.TvContract;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Base64;
@@ -55,10 +57,29 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        // the remote's Settings button: the stock home screen handles it itself, so as the home screen we must too
-        if (e.getKeyCode() == KeyEvent.KEYCODE_SETTINGS) {
-            if (e.getAction() == KeyEvent.ACTION_UP) start(new Intent(Settings.ACTION_SETTINGS));
-            return true;
+        // Buttons the stock home screen handled itself. Power, volume, mute, Home, Assistant, Input and the
+        // YouTube/Netflix buttons are handled by the system and never get here.
+        boolean up = e.getAction() == KeyEvent.ACTION_UP;
+        switch (e.getKeyCode()) {
+            case KeyEvent.KEYCODE_SETTINGS:
+                if (up) start(new Intent(Settings.ACTION_SETTINGS));
+                return true;
+            case KeyEvent.KEYCODE_MENU: // ☰ button: Afterglow's own settings
+                if (up) web.evaluateJavascript("window.onMenu && onMenu()", null);
+                return true;
+            case KeyEvent.KEYCODE_SEARCH:
+                if (up) start(new Intent(Intent.ACTION_ASSIST));
+                return true;
+            case KeyEvent.KEYCODE_GUIDE: case KeyEvent.KEYCODE_TV: case KeyEvent.KEYCODE_DVR:
+                // shortcut: opens whichever app handles live channels, if the TV has one; nothing happens otherwise
+                if (up) start(new Intent(Intent.ACTION_VIEW, TvContract.Channels.CONTENT_URI));
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_STOP: case KeyEvent.KEYCODE_MEDIA_NEXT: case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: case KeyEvent.KEYCODE_MEDIA_REWIND:
+                // send play/pause etc. to whatever was last playing (music keeps going behind the home screen)
+                ((AudioManager) getSystemService(AUDIO_SERVICE)).dispatchMediaKeyEvent(e);
+                return true;
         }
         return super.dispatchKeyEvent(e);
     }
