@@ -1173,26 +1173,37 @@ TIERS.forEach(([yb, w, h], ti) => {
   for (let i = 0; i <= 8; i++) { const f = i / 8, y = yb - 14 - Math.sin(f * Math.PI) * -8 - h * .1; LIGHTS.push([940 - w * .85 + f * w * 1.7, y, ti]); }
 });
 const LIGHT_COLS = ['255,80,80', '255,210,90', '110,190,255', '120,255,150'];
-function christmas(c, t) {
+// the tree, ornaments and presents never move, so they are drawn once; only the lights and star animate
+let treeC = null, treeK = 0, lightGlows = [];
+function treeBody(c) {
   c.fillStyle = '#9e2a2a'; c.beginPath(); c.ellipse(940, 798, 92, 14, 0, 0, 7); c.fill();
   c.fillStyle = '#4a2f1c'; c.fillRect(932, 772, 16, 26);
-  TIERS.forEach(([yb, w, h], ti) => {
+  TIERS.forEach(([yb, w, h]) => {
     c.fillStyle = lin(c, 940 - w, 0, 940 + w, 0, ['#1f4a2a', '#2f6b3a', '#24552f']);
     c.beginPath(); c.moveTo(940 - w, yb); c.quadraticCurveTo(940, yb + 12, 940 + w, yb); c.lineTo(940, yb - h); c.closePath(); c.fill();
     for (const [x, y, col] of ORNAMENTS) if (y <= yb && y > yb - h) { c.fillStyle = col; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill();
       c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.arc(x - 2, y - 2, 2, 0, 7); c.fill(); }
-    LIGHTS.forEach(([x, y, lt], i) => { if (lt !== ti) return; const col = LIGHT_COLS[i % 4], a = .55 + .45 * Math.sin(t * 2.5 + i * 1.7);
-      c.fillStyle = `rgba(${col},${a})`; c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fill(); glow(c, x, y, 14, `rgba(${col},${a * .35})`); });
   });
-  // star
-  const p = .8 + .2 * Math.sin(t * 2);
-  glow(c, 940, 478, 60, `rgba(255,220,120,${.35 * p})`);
-  c.fillStyle = '#ffd84a'; c.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 8 : 19; c.lineTo(940 + Math.cos(a) * r, 478 + Math.sin(a) * r); } c.fill();
-  // presents
   for (const [x, y, w, h, col, rib] of [[872, 774, 44, 26, '#3b6fb6', '#e8d27a'], [990, 768, 48, 32, '#c23b3b', '#f1f1f1'], [930, 786, 30, 18, '#e2b04a', '#b03030']]) {
     c.fillStyle = col; c.fillRect(x, y, w, h); c.fillStyle = rib; c.fillRect(x + w / 2 - 3, y, 6, h); c.fillRect(x, y + h / 2 - 3, w, 6);
     c.beginPath(); c.ellipse(x + w / 2 - 7, y - 3, 7, 4, -.4, 0, 7); c.ellipse(x + w / 2 + 7, y - 3, 7, 4, .4, 0, 7); c.fill(); }
+}
+function christmas(c, t) {
+  const ox = Math.floor(838 * k), oy = Math.floor(478 * k);
+  if (treeK !== k) { treeK = k; treeC = document.createElement('canvas'); treeC.width = Math.ceil(212 * k) + 2; treeC.height = Math.ceil(342 * k) + 2;
+    const g = treeC.getContext('2d'); g.setTransform(k, 0, 0, k, -ox, -oy); treeBody(g);
+    lightGlows = LIGHT_COLS.map(col => { const s = document.createElement('canvas'); s.width = s.height = Math.ceil(28 * k); // one glow per colour, reused
+      const h = s.getContext('2d'); h.setTransform(k, 0, 0, k, 0, 0); h.fillStyle = rad(h, 14, 14, 14, [`rgba(${col},.35)`, 'rgba(0,0,0,0)']); h.fillRect(0, 0, 28, 28); return s; }); }
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(treeC, ox, oy); c.restore();
+  c.save();
+  LIGHTS.forEach(([x, y], i) => { const a = .55 + .45 * Math.sin(t * 2.5 + i * 1.7);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.fillStyle = `rgba(${LIGHT_COLS[i % 4]},${a})`; c.beginPath(); c.arc(x, y, 3.5, 0, 7); c.fill();
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; c.drawImage(lightGlows[i % 4], x - 14, y - 14, 28, 28); });
+  c.restore();
+  const p = .8 + .2 * Math.sin(t * 2); // star
+  glow(c, 940, 478, 60, `rgba(255,220,120,${.35 * p})`);
+  c.fillStyle = '#ffd84a'; c.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 8 : 19; c.lineTo(940 + Math.cos(a) * r, 478 + Math.sin(a) * r); } c.fill();
 }
 
 function pumpkin(c, x, y, rx, ry, t, face, seed) {
@@ -1305,7 +1316,7 @@ function frame(now) {
 }
 
 // behind another app: shrink every canvas so the TV can reclaim their graphics memory; rebuilt on return
-window.onHide = () => { cv.width = st.width = stc.width = pic.width = 1; };
+window.onHide = () => { cv.width = st.width = stc.width = pic.width = 1; treeC = null; treeK = 0; lightGlows = []; };
 window.onShow = () => resize();
 function resize() { const w = Math.min(MAX_W, Math.round(innerWidth * devicePixelRatio)); cv.width = w; cv.height = Math.round(w * 9 / 16); k = w / W; buildStatic();
   stillX = Math.floor(WX * k); stillY = Math.floor(WY * k); stc.width = Math.ceil(WW * k) + 2; stc.height = Math.ceil(WH * k) + 2; stillAt = -1e9;
