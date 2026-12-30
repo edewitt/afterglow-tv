@@ -35,16 +35,5 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-
-        <!-- remembers what each app last played; needs notification access (see MediaListener.java) -->
-        <service
-            android:name=".MediaListener"
-            android:exported="true"
-            android:label="Afterglow now playing"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
     </application>
 </manifest>

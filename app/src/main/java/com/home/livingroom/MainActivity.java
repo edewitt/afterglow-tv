@@ -151,11 +151,6 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String getNowPlaying() {
-            return MediaListener.readAll(MainActivity.this);
-        }
-
-        @JavascriptInterface
         public void openSettings() {
             start(new Intent(Settings.ACTION_SETTINGS));
         }

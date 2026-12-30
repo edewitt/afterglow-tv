@@ -26,8 +26,9 @@ No ads, no tracking, no accounts. The whole thing is about 50 KB.
 | ![New Year's: fireworks over the city at midnight](docs/screenshots/new-years.png) | ![Easter morning: suburbs in spring, the bunny and the dog in the yard, tulips and painted eggs](docs/screenshots/easter.png) |
 | **New Year's at midnight.** Fireworks over the city. | **Easter morning.** Spring blossoms, suburbs, tulips and eggs, and the bunny out in the yard with the dog. |
 
-<sub>These come from the desktop browser preview, so the app tiles and the "now playing" artwork are placeholders. On a TV
-they show your real apps. The town and weather were set by hand for each shot.</sub>
+<sub>These come from the desktop browser preview, so the app tiles are placeholders. On a TV they show your real apps.
+The town and weather were set by hand for each shot. They were taken before the TV over the fireplace was replaced by a
+painting.</sub>
 
 ---
 
@@ -36,7 +37,7 @@ they show your real apps. The town and weather were set by hand for each shot.</
 - [Screenshots](#screenshots)
 - [Features](#features)
   - [Your apps](#your-apps)
-  - [The TV over the fireplace](#the-tv-over-the-fireplace)
+  - [The painting over the fireplace](#the-painting-over-the-fireplace)
   - [The window: real time, weather and seasons](#the-window-real-time-weather-and-seasons)
   - [The view outside: picked from where you live](#the-view-outside-picked-from-where-you-live)
   - [The dog](#the-dog)
@@ -92,28 +93,11 @@ Not every remote has every button. To test a button your remote doesn't have, se
 example `adb shell input keyevent KEYCODE_SETTINGS`. The names are `KEYCODE_MENU`, `KEYCODE_SEARCH`, `KEYCODE_GUIDE`,
 `KEYCODE_TV` and `KEYCODE_MEDIA_PLAY_PAUSE`.
 
-### The TV over the fireplace
+### The painting over the fireplace
 
-- When you move to an app, the TV above the mantel flickers with a burst of static. Then it shows that app, and the wall
-  glows in the app's color.
-- **Now playing:** if you've played something in that app, the TV shows **what you last watched or listened to**, with its
-  artwork and title:
-  - a video thumbnail fills the screen;
-  - album art sits beside the song and artist.
-
-  - if the app shares a title but no artwork, the title and subtitle are shown on their own.
-
-  This works with media apps that report what they're playing to Android, such as YouTube, Spotify and Plex. Artwork is
-  saved on the TV; when an app only gives a web link to it, Afterglow downloads it in the background.
-- If an app has nothing to show, the TV shows the app's logo.
-- What each app shares is up to the app. Tested on a TCL Google TV:
-
-  | App | What the fireplace TV gets |
-  |---|---|
-  | YouTube, Spotify, Plex | Title and artwork |
-  | Disney+, Max, Hulu | Showed nothing before artwork downloads and title-only cards were added; not re-tested yet |
-  | Netflix | Nothing: it deliberately shares no title or artwork, so the TV shows the Netflix logo |
-- Now playing needs one permission, granted once with ADB. See [Install](#install-on-your-tv).
+- A framed landscape hangs above the mantel and changes with the seasons, like the view out the window: snowy pines in
+  winter, a tree in leaf with blossoms in spring, golden fields in summer and orange trees in autumn.
+- It follows your hemisphere, so it's summer in the painting in January in Australia.
 
 ### The window: real time, weather and seasons
 
@@ -186,7 +170,7 @@ A golden dog lives in the room and has a routine:
 
 | When | Decoration |
 |---|---|
-| Dec 1 – Jan 6 | Christmas tree with twinkling lights, a glowing star and presents |
+| Dec 1 – Jan 1 | Christmas tree with twinkling lights, a glowing star and presents |
 | Feb 7 – 14 | Red roses and a bobbing heart balloon |
 | Mar 10 – 17 | Shamrock plant and gold coins |
 | The week before Easter | Tulips and painted eggs |
@@ -256,14 +240,6 @@ That's fine for installing on your own TV, but not for publishing to the Play St
    ```
 
    The TV asks you to allow the connection the first time. Choose **Allow**.
-4. **Optional: show what's playing on the fireplace TV.** Android's settings for this are often hidden on Google TV, so
-   grant it with ADB:
-
-   ```
-   adb shell cmd notification allow_listener com.home.livingroom/com.home.livingroom.MediaListener
-   ```
-
-   Without this, the fireplace TV just shows app logos.
 
 ## Make it your home screen
 
@@ -394,8 +370,8 @@ services:
 | Land height around you and your town's size, to pick the view | [Open-Meteo](https://open-meteo.com) (elevation and geocoding) | Once a month, or when your location changes |
 
 If you pick a town in the settings, or set `LAT`/`LON`, the IP lookup never happens. Searching for a town sends what you
-type to Open-Meteo's geocoding service. Your list of apps, the order you put them in, your settings and what
-you've played **stay on the TV**: they're saved in the app's private storage and never sent anywhere.
+type to Open-Meteo's geocoding service. Your list of apps, the order you put them in and your settings **stay on
+the TV**: they're saved in the app's private storage and never sent anywhere.
 
 ## How it works
 
@@ -406,23 +382,18 @@ app/src/main/
 ├── AndroidManifest.xml                       home-screen app + permissions
 ├── assets/index.html                         the whole room: drawing, animation, weather, holidays
 └── java/com/home/livingroom/
-    ├── MainActivity.java                     full-screen web view + bridge to Android
-    └── MediaListener.java                    remembers what each app last played
+    └── MainActivity.java                     full-screen web view + bridge to Android
 ```
 
 - **`MainActivity`** registers as a home screen and shows `index.html` full screen. It gives the page a small bridge to
-  Android, which can list the installed TV apps with their banners and icons, open an app or Settings, and read what's
-  been playing. It remembers the app list and only rebuilds it when an app is installed, removed or updated, so coming
+  Android, which can list the installed TV apps with their banners and icons, and open an app or Settings. It remembers the app list and only rebuilds it when an app is installed, removed or updated, so coming
   back to the home screen is quick. It also passes the remote's Back button to the page, and pauses the page while
   another app is on screen so the room never slows that app down.
 - **`index.html`** draws everything on a canvas, in code, with no image files. The room is drawn once and kept. The view
   outside, with its fence and tree, is redrawn once a second. The moving parts are redrawn 30 times a second: the sky,
-  snow and rain, the fire and the dog. The fireplace TV's
-  picture is redrawn only when what it shows changes. It also handles the app row,
+  snow and rain, the fire and the dog. The painting is
+  redrawn only when the season changes. It also handles the app row,
   including rearranging, and saves your app order, location and view in the web view's local storage.
-- **`MediaListener`** is a notification listener service that watches Android's media sessions. Whenever an app starts or
-  changes what's playing, it saves the title and a small copy of the artwork for that app, so the fireplace TV can show it
-  later.
 - There are **no libraries**, so the APK is tiny compared to the stock Google TV home screen (measured on a TCL Android 14 Google TV):
 
   | | Afterglow TV (`com.home.livingroom`) | Stock Google TV (`com.google.android.apps.tv.launcherx`) | Difference |
@@ -449,11 +420,6 @@ Hold **OK** on the Settings tile and search for your town under **Location**.
 **The view out the window doesn't look like where I live.**
 Small towns near big cities often get the city view, and suburbs often get the nearest city. Hold **OK** on the Settings
 tile and change **View outside** and **In the distance**.
-
-**The fireplace TV only shows logos.**
-Run the `allow_listener` ADB command from [Install](#install-on-your-tv), then play something in the app. Some apps don't
-share what they're playing (Netflix shares nothing), or share a title but no artwork. See
-[The TV over the fireplace](#the-tv-over-the-fireplace).
 
 **The animation stutters.**
 Set `MAX_W` to `960`.

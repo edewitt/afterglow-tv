@@ -56,27 +56,12 @@ button, or to use TCL's own dashboard (`com.tcl.dashboard/.MainActivity`), which
    | Afterglow settings | the existing `onMenu()` in `index.html` |
 
 4. **Layout:** the time, date and weather at the top (already worked out in `index.html`), a grid of the tiles above,
-   and optionally the current "now playing" with play/pause, since `MediaListener` already sees media sessions.
-
-## Fireplace TV
-
-What's done: artwork, title-only cards when an app shares no artwork, and artwork downloaded when an app only gives a
-web link.
-
-Still open:
-
-- **Re-test Disney+, Max and Hulu** on a TV. Before the changes above they showed nothing, even though they report a
-  media session while playing.
-- **Netflix** shares no title or artwork on purpose, so it will keep showing its logo.
-- **Android TV's "watch next" list** (`content://android.media.tv/watch_next_program`) was empty on the TCL TV, so it
-  isn't a fallback there.
-- If now playing stays unreliable, an alternative is to swap the TV for framed art, a mirror or seasonal decor. That
-  would remove the need for notification access.
+   and optionally media controls (play/pause) for whatever is playing.
 
 ## Performance
 
 Measured on a TCL Google TV with 1.9 GB of RAM (see the README for the numbers). Done: 30 fps, 1280 px drawing, the
-view outside drawn once a second, the fireplace TV drawn only when it changes, smaller app icons, and canvases freed and
+view outside drawn once a second, the painting drawn only when the season changes, smaller app icons, and canvases freed and
 the room paused while another app is on screen.
 
 Still open:
