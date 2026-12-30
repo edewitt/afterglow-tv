@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.KeyEvent;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -50,6 +51,16 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         // we are the home screen: there is nowhere to go back to, but Back cancels moving an app
         web.evaluateJavascript("window.onBack && onBack()", null);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        // the remote's Settings button: the stock home screen handles it itself, so as the home screen we must too
+        if (e.getKeyCode() == KeyEvent.KEYCODE_SETTINGS) {
+            if (e.getAction() == KeyEvent.ACTION_UP) start(new Intent(Settings.ACTION_SETTINGS));
+            return true;
+        }
+        return super.dispatchKeyEvent(e);
     }
 
     private void start(Intent i) {

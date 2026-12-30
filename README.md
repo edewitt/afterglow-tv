@@ -289,7 +289,7 @@ reinstall. `LAT`/`LON` win over the Location picked on the TV.
 | `LAT`, `LON` | `null` | Your location, for example `const LAT = 41.88, LON = -87.63;`. When `null`, it's looked up from your internet connection. Set it if the town shown in the corner is wrong; that also stops the IP lookup. |
 | `COUNTRY` | `null` | Two-letter country code (`'US'`, `'CA'`, `'GB'`…). It controls country-specific holidays and °F/°C. When `null`, it comes from your location, or else the TV's language setting. |
 | `SCENERY` | `null` | The view out the window: `'city'`, `'suburbs'` or `'fields'`, optionally with `'mountains'` or `'hills'`, for example `'suburbs hills'`. When `null`, it's picked from your location. |
-| `MAX_W` | `1920` | Drawing resolution. Drop it to `1280` if the animation stutters on a slower TV. |
+| `MAX_W` | `1280` | Drawing width in pixels. Try `1920` for a sharper picture on a fast TV, or `960` if it still stutters. |
 
 ## Preview and tweak it on a computer
 
@@ -373,7 +373,7 @@ Run the `allow_listener` ADB command from [Install](#install-on-your-tv), then p
 share what they're playing, or don't share artwork.
 
 **The animation stutters.**
-Set `MAX_W` to `1280`.
+Set `MAX_W` to `960`.
 
 **After turning off the stock home screen, the TV starts on a setup screen.**
 Also turn off `com.google.android.tungsten.setupwraith`, as shown in

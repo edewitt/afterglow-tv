@@ -65,7 +65,7 @@ const COUNTRY = null;
 // View out the window, e.g. 'suburbs', 'city mountains', 'fields hills'. null = worked out from the location:
 // city / suburbs / fields from the size of the nearest town, mountains / hills from the land within ~50 km.
 const SCENERY = null;
-const MAX_W = 1920; // drop to 1280 if the scene stutters on your TV
+const MAX_W = 1280; // drawing width in pixels; 1920 is sharper but stutters on Chromecast-class TVs
 // Preview overrides in the URL, e.g. index.html#hour=13.5&month=10&code=61  (code = WMO weather code)
 const Q = new URLSearchParams(location.hash.slice(1));
 addEventListener('hashchange', () => location.reload());
@@ -1166,6 +1166,8 @@ function light(c, t, e) {
 
 let last = performance.now();
 function frame(now) {
+  // 30 fps: a steady 30 looks smoother than a TV dropping frames at random trying for 60, and halves the work
+  if (now - last < 1000 / 30 - 4) return requestAnimationFrame(frame);
   const t = now / 1000, dt = Math.min(.05, (now - last) / 1000), e = environment(); last = now;
   ctx.setTransform(k, 0, 0, k, 0, 0);
   sky(ctx, t, dt, e);
