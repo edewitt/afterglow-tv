@@ -98,6 +98,19 @@ example `adb shell input keyevent KEYCODE_SETTINGS`. The names are `KEYCODE_MENU
 - A framed landscape hangs above the mantel and changes with the seasons, like the view out the window: snowy pines in
   winter, a tree in leaf with blossoms in spring, golden fields in summer and orange trees in autumn.
 - It follows your hemisphere, so it's summer in the painting in January in Australia.
+- On a holiday it shows a special painting for that whole day only, then goes back to the season the next day. It uses
+  the same country rules as the rest of the holidays:
+
+  | Day | Painting | Where |
+  |---|---|---|
+  | Jan 1 | Fireworks over a city at night with "Happy New Year" | Everywhere except Iran, Afghanistan and Ethiopia |
+  | Feb 14 | Pink sky with floating hearts | Everywhere |
+  | Mar 17 | Rainbow over green hills with a pot of gold | Everywhere |
+  | Easter Sunday | Spring hills with painted eggs | Everywhere |
+  | Jul 4 | Red, white and blue fireworks | US only |
+  | Oct 31 | Big moon, bare tree, bats and a jack-o'-lantern | Everywhere |
+  | Thanksgiving | Autumn field with hay bales and pumpkins | US (4th Thursday of Nov), Canada (2nd Monday of Oct) |
+  | Dec 25 | Snowy night with lit pines and a cabin | Everywhere |
 
 ### The window: real time, weather and seasons
 
@@ -352,6 +365,7 @@ The whole room is a single web page, so you can work on it without a TV:
 | `holiday` | `holiday=halloween` | Decoration: `christmas`, `halloween`, `harvest`, `valentines`, `stpatricks`, `easter` or `plant` |
 | `event` | `event=santa` | Window scene: `santa`, `fireworks`, `newyear`, `turkey` or `bunny` |
 | `scene` | `scene=city-mountains` | The view out the window, like `SCENERY` |
+| `painting` | `painting=halloween` | Painting: `winter`, `spring`, `summer`, `autumn`, or a holiday: `newyear`, `valentines`, `stpatricks`, `easter`, `july4`, `halloween`, `thanksgiving`, `christmas` |
 | `fire` | `fire=out` | Puts the fire out |
 | `speed` | `speed=60` | Runs the dog, fire and candle schedule faster (60 makes a minute pass in a second) |
 | `selftest` | `selftest` | Checks the holiday dates, window scenes and sun times, and prints `SELFTEST PASS` or what failed in the browser console |
