@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         // stop animating while another app is on screen, so the room doesn't slow that app down
+        web.evaluateJavascript("window.onHide && onHide()", null); // free the canvases' graphics memory
         web.onPause(); web.pauseTimers();
     }
 
@@ -53,6 +54,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.resumeTimers(); web.onResume();
+        web.evaluateJavascript("window.onShow && onShow()", null);
         // pick up apps installed/removed while we were in the background
         web.evaluateJavascript("window.reloadApps && reloadApps()", null);
     }
@@ -70,10 +72,18 @@ public class MainActivity extends Activity {
         boolean up = e.getAction() == KeyEvent.ACTION_UP;
         switch (e.getKeyCode()) {
             case KeyEvent.KEYCODE_SETTINGS:
+            case KeyEvent.KEYCODE_NOTIFICATION: // Google TV / TCL Settings (⚙) / Dashboard button
                 if (up) start(new Intent(Settings.ACTION_SETTINGS));
                 return true;
-            case KeyEvent.KEYCODE_MENU: // ☰ button: Afterglow's own settings
+            case KeyEvent.KEYCODE_MENU: // ☰ / Info button: Afterglow's own settings
+            case KeyEvent.KEYCODE_INFO:
                 if (up) web.evaluateJavascript("window.onMenu && onMenu()", null);
+                return true;
+            case 4062: // TCL remote Netflix button
+                if (up) launchPkg("com.netflix.ninja");
+                return true;
+            case 4099: // TCL remote Prime Video button
+                if (up) launchPkg("com.amazon.amazonvideo.livingroom");
                 return true;
             case KeyEvent.KEYCODE_SEARCH:
                 if (up) start(new Intent(Intent.ACTION_ASSIST));
@@ -90,6 +100,12 @@ public class MainActivity extends Activity {
                 return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    private void launchPkg(String pkg) {
+        PackageManager pm = getPackageManager();
+        Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
+        start(i != null ? i : pm.getLaunchIntentForPackage(pkg));
     }
 
     private void start(Intent i) {
@@ -131,9 +147,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void launch(String pkg) {
-            PackageManager pm = getPackageManager();
-            Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
-            start(i != null ? i : pm.getLaunchIntentForPackage(pkg));
+            launchPkg(pkg);
         }
 
         @JavascriptInterface
@@ -150,6 +164,9 @@ public class MainActivity extends Activity {
     private static String toDataUrl(Drawable d) {
         int w = d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : 192;
         int h = d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : 192;
+        // tiles are at most ~320x180 on screen: bigger banners only cost memory and load time
+        float s = Math.min(1f, Math.min(320f / w, 180f / h));
+        w = Math.max(1, Math.round(w * s)); h = Math.max(1, Math.round(h * s));
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         d.setBounds(0, 0, w, h);

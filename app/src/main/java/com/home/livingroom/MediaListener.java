@@ -18,11 +18,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Runs in the background once notification access is granted, and remembers what each app last
@@ -32,6 +35,7 @@ import java.util.Map;
 public class MediaListener extends NotificationListenerService {
     private final Map<MediaSession.Token, MediaController.Callback> watched = new HashMap<>();
     private final MediaSessionManager.OnActiveSessionsChangedListener onChange = this::watch;
+    private final Map<String, String> latest = new ConcurrentHashMap<>(); // newest title per app, so a slow download can't overwrite it
 
     @Override
     public void onListenerConnected() {
@@ -70,11 +74,42 @@ public class MediaListener extends NotificationListenerService {
             o.put("subtitle", first(md, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM));
             Bitmap art = art(md);
             if (art != null) o.put("art", toJpegDataUrl(art));
-            File dir = new File(getFilesDir(), "nowplaying"), tmp = new File(dir, pkg + ".tmp");
-            dir.mkdirs();
-            try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
-            tmp.renameTo(new File(dir, pkg + ".json"));
+            latest.put(pkg, title);
+            write(pkg, o);
+            // most streaming apps only give a web link to their artwork: fetch it off the main thread, then save again
+            String url = art == null ? webArt(md) : null;
+            if (url != null) new Thread(() -> {
+                Bitmap b = download(url);
+                if (b == null || !title.equals(latest.get(pkg))) return;
+                try { o.put("art", toJpegDataUrl(b)); write(pkg, o); } catch (Exception ignored) { }
+            }).start();
         } catch (Exception ignored) { }
+    }
+
+    private synchronized void write(String pkg, JSONObject o) throws Exception {
+        File dir = new File(getFilesDir(), "nowplaying"), tmp = new File(dir, pkg + ".tmp");
+        dir.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(o.toString().getBytes(StandardCharsets.UTF_8)); }
+        tmp.renameTo(new File(dir, pkg + ".json"));
+    }
+
+    private static String webArt(MediaMetadata md) {
+        for (String k : new String[]{MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI}) {
+            String u = md.getString(k);
+            if (u != null && (u.startsWith("https://") || u.startsWith("http://"))) return u;
+        }
+        return null;
+    }
+
+    private static Bitmap download(String url) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(5000); c.setReadTimeout(10000);
+            if (c.getResponseCode() != 200 || c.getContentLength() > 8_000_000) return null; // skip anything that isn't a normal thumbnail
+            try (InputStream in = c.getInputStream()) { return BitmapFactory.decodeStream(in); }
+        } catch (Exception e) { return null; }
+        finally { if (c != null) c.disconnect(); }
     }
 
     private static String first(MediaMetadata md, String... keys) {
@@ -87,7 +122,7 @@ public class MediaListener extends NotificationListenerService {
             Bitmap b = md.getBitmap(k);
             if (b != null) return b;
         }
-        // shortcut: only local (content:// / android.resource://) art URIs are loaded, not web URLs
+        // local (content:// / android.resource://) art; web links are fetched separately by download()
         for (String k : new String[]{MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI}) {
             String u = md.getString(k);
             if (u == null || u.startsWith("http")) continue;

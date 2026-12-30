@@ -779,6 +779,13 @@ function twoLines(c, s, size, maxW) {
   return words.length ? [a, words.join(' ')] : [a];
 }
 function nowPlaying(c, a, np, art) {
+  if (!art) { // title only: app name, title and subtitle centred on the screen
+    const cx = TVX + TVW / 2, mw = TVW - 32, lines = twoLines(c, np.title, 18, mw), y0 = TVY + TVH / 2 - (lines.length - 1) * 11 + (np.subtitle ? -4 : 6);
+    c.globalAlpha = .7; tvText(c, a.label.toUpperCase(), cx, y0 - 30, 10, 700, 'center', mw); c.globalAlpha = 1;
+    lines.forEach((l, i) => tvText(c, l, cx, y0 + i * 22, 18, 600, 'center', mw));
+    if (np.subtitle) { c.globalAlpha = .8; tvText(c, np.subtitle, cx, y0 + lines.length * 22 + 2, 13, 400, 'center', mw); c.globalAlpha = 1; }
+    return;
+  }
   const iw = art.naturalWidth, ih = art.naturalHeight;
   if (iw / ih > 1.3) { // video thumbnail: fill the screen, caption along the bottom
     const s = Math.max(TVW / iw, TVH / ih); c.drawImage(art, TVX + (TVW - iw * s) / 2, TVY + (TVH - ih * s) / 2, iw * s, ih * s);
@@ -802,19 +809,30 @@ function tv(c, now) {
   c.save(); c.globalCompositeOperation = 'lighter';
   c.fillStyle = rad(c, TVX + TVW / 2, TVY + TVH / 2, 300, [rgb(g, .05 + .18 * on), rgb(g, 0)]); c.fillRect(TVX - 160, TVY - 160, TVW + 320, TVH + 300);
   c.restore();
+  const img = a.img && a.img.complete && a.img.naturalWidth ? a.img : null, art = a.npImg && a.npImg.complete && a.npImg.naturalWidth ? a.npImg : null;
+  const key = [a.pkg, k, g, !!img, !!art, a.np && a.np.title, a.np && a.np.subtitle].join('|');
+  if (key !== tvKey) { tvKey = key; // text with blurred shadows is costly: draw the screen once, not 30 times a second
+    tvx.setTransform(1, 0, 0, 1, 0, 0); tvx.clearRect(0, 0, tvc.width, tvc.height);
+    tvx.setTransform(k, 0, 0, k, -tvOX, -tvOY); tvScreen(tvx, a, g, img, art); }
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(tvc, tvOX, tvOY); c.restore();
+  c.save(); c.beginPath(); c.rect(TVX, TVY, TVW, TVH); c.clip();
+  if (since < .55) { c.globalAlpha = since < .25 ? 1 : 1 - (since - .25) / .3;
+    for (let y = TVY; y < TVY + TVH; y += 7) for (let x = TVX; x < TVX + TVW; x += 7) { const v = Math.random() * 255 | 0; c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(x, y, 7, 7); }
+    c.globalAlpha = 1; }
+  c.restore();
+}
+const tvc = document.createElement('canvas'), tvx = tvc.getContext('2d');
+let tvKey = '', tvOX = 0, tvOY = 0; // sized in resize()
+function tvScreen(c, a, g, img, art) {
   c.save(); c.beginPath(); c.rect(TVX, TVY, TVW, TVH); c.clip();
   c.fillStyle = lin(c, TVX, TVY, TVX + TVW, TVY + TVH, [rgb(mix(g, [0, 0, 0], .45)), '#0b0a10']); c.fillRect(TVX, TVY, TVW, TVH);
-  const img = a.img, art = a.npImg && a.npImg.complete && a.npImg.naturalWidth ? a.npImg : null;
-  if (art) nowPlaying(c, a, a.np, art);
-  else if (img && img.complete && img.naturalWidth) {
+  if (a.np && a.np.title) nowPlaying(c, a, a.np, art); // title alone is still worth showing when an app shares no artwork
+  else if (img) {
     if (a.banner) { const s = Math.max(TVW / img.naturalWidth, TVH / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
       c.drawImage(img, TVX + (TVW - w) / 2, TVY + (TVH - h) / 2, w, h); }
     else { c.drawImage(img, TVX + TVW / 2 - 36, TVY + 26, 72, 72); tvLabel(c, a.label, TVY + 128, 20); }
   } else if (a.glyph) { tvLabel(c, a.glyph, TVY + 92, 60); tvLabel(c, a.label, TVY + 132, 20); }
   else tvLabel(c, a.label, TVY + TVH / 2 + 11, 32);
-  if (since < .55) { c.globalAlpha = since < .25 ? 1 : 1 - (since - .25) / .3;
-    for (let y = TVY; y < TVY + TVH; y += 7) for (let x = TVX; x < TVX + TVW; x += 7) { const v = Math.random() * 255 | 0; c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(x, y, 7, 7); }
-    c.globalAlpha = 1; }
   c.fillStyle = 'rgba(0,0,0,.12)'; for (let y = TVY; y < TVY + TVH; y += 3) c.fillRect(TVX, y, TVW, 1);
   c.fillStyle = lin(c, TVX, TVY, TVX + TVW, TVY + TVH, ['rgba(255,255,255,.1)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0)']); c.fillRect(TVX, TVY, TVW, TVH);
   c.restore();
@@ -1192,8 +1210,12 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// behind another app: shrink every canvas so the TV can reclaim their graphics memory; rebuilt on return
+window.onHide = () => { cv.width = st.width = stc.width = tvc.width = 1; };
+window.onShow = () => resize();
 function resize() { const w = Math.min(MAX_W, Math.round(innerWidth * devicePixelRatio)); cv.width = w; cv.height = Math.round(w * 9 / 16); k = w / W; buildStatic();
-  stillX = Math.floor(WX * k); stillY = Math.floor(WY * k); stc.width = Math.ceil(WW * k) + 2; stc.height = Math.ceil(WH * k) + 2; stillAt = -1e9; }
+  stillX = Math.floor(WX * k); stillY = Math.floor(WY * k); stc.width = Math.ceil(WW * k) + 2; stc.height = Math.ceil(WH * k) + 2; stillAt = -1e9;
+  tvOX = Math.floor(TVX * k); tvOY = Math.floor(TVY * k); tvc.width = Math.ceil(TVW * k) + 2; tvc.height = Math.ceil(TVH * k) + 2; tvKey = ''; }
 addEventListener('resize', resize); resize(); requestAnimationFrame(frame);
 
 // ---------- clock text ----------

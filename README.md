@@ -46,6 +46,7 @@ they show your real apps. The town and weather were set by hand for each shot.</
 - [Build](#build)
 - [Install on your TV](#install-on-your-tv)
 - [Make it your home screen](#make-it-your-home-screen)
+- [Remote buttons & testing on your TV](#remote-buttons--testing-on-your-tv)
 - [Settings](#settings)
 - [Preview and tweak it on a computer](#preview-and-tweak-it-on-a-computer)
 - [Privacy](#privacy)
@@ -100,8 +101,18 @@ example `adb shell input keyevent KEYCODE_SETTINGS`. The names are `KEYCODE_MENU
   - a video thumbnail fills the screen;
   - album art sits beside the song and artist.
 
-  This works with most media apps that report what they're playing to Android, such as YouTube, Spotify and Plex.
+  - if the app shares a title but no artwork, the title and subtitle are shown on their own.
+
+  This works with media apps that report what they're playing to Android, such as YouTube, Spotify and Plex. Artwork is
+  saved on the TV; when an app only gives a web link to it, Afterglow downloads it in the background.
 - If an app has nothing to show, the TV shows the app's logo.
+- What each app shares is up to the app. Tested on a TCL Google TV:
+
+  | App | What the fireplace TV gets |
+  |---|---|
+  | YouTube, Spotify, Plex | Title and artwork |
+  | Disney+, Max, Hulu | Showed nothing before artwork downloads and title-only cards were added; not re-tested yet |
+  | Netflix | Nothing: it deliberately shares no title or artwork, so the TV shows the Netflix logo |
 - Now playing needs one permission, granted once with ADB. See [Install](#install-on-your-tv).
 
 ### The window: real time, weather and seasons
@@ -280,6 +291,41 @@ Then restart the TV.
 **Option B: remap the Home button.** Use a button-remapping app, such as Button Mapper, to make the Home button open
 Afterglow TV. This leaves the stock home screen installed, but the TV may still start up on it.
 
+## Remote buttons & testing on your TV
+
+Remote button mappings vary significantly across TV brands and models (TCL, Sony, Hisense, Chromecast, Nvidia Shield,
+etc.). When the stock Google TV home screen (`com.google.android.apps.tv.launcherx`) is disabled, some buttons that it
+normally handles—such as the **Settings / Dashboard**, **Guide**, **Info**, or dedicated **Netflix / Prime Video**
+shortcut buttons—may stop working until they are mapped for your specific TV.
+
+**You will need to build, install, and test Afterglow TV on your actual TV** to verify that every button on your remote
+works the way you want:
+
+1. Connect to your TV with ADB and open Afterglow TV.
+2. Press each remote button that isn't working (about a second apart).
+3. Inspect the exact keycodes the TV received and delivered to Afterglow TV:
+
+   ```
+   adb shell logcat -d | grep -E "handleKeyBeforeQueueing|publishKeyEvent"
+   ```
+
+   For example, on TCL Google TVs:
+   - The **Settings / Dashboard** button sends `KEYCODE_NOTIFICATION` (`83`) instead of `KEYCODE_SETTINGS` (`176`).
+   - Dedicated app shortcut buttons can use vendor-specific keycodes (e.g., `4062` for Netflix and `4099` for Prime Video)
+     whose system handlers try to broadcast to the disabled Google launcher.
+4. Update `dispatchKeyEvent` in
+   [`app/src/main/java/com/home/livingroom/MainActivity.java`](app/src/main/java/com/home/livingroom/MainActivity.java)
+   with the keycodes and target apps/intents for your remote, then rebuild and reinstall in-place:
+
+   ```
+   adb install -r app/build/outputs/apk/release/app-release.apk
+   ```
+
+   *(Keep the same local `debug.keystore` on your build machine so future rebuilds install in-place with `-r` without
+   having to uninstall or lose your saved app order and permissions.)*
+
+> See the [roadmap](ROADMAP.md) for notes on Google TV's right-side quick settings sidebar and a plan to recreate it.
+
 ## Settings
 
 ### On the TV
@@ -371,12 +417,28 @@ app/src/main/
   another app is on screen so the room never slows that app down.
 - **`index.html`** draws everything on a canvas, in code, with no image files. The room is drawn once and kept. The view
   outside, with its fence and tree, is redrawn once a second. The moving parts are redrawn 30 times a second: the sky,
-  snow and rain, the fire, the dog and the TV. It also handles the app row,
+  snow and rain, the fire and the dog. The fireplace TV's
+  picture is redrawn only when what it shows changes. It also handles the app row,
   including rearranging, and saves your app order, location and view in the web view's local storage.
 - **`MediaListener`** is a notification listener service that watches Android's media sessions. Whenever an app starts or
   changes what's playing, it saves the title and a small copy of the artwork for that app, so the fireplace TV can show it
   later.
-- There are **no libraries**, so the APK is about **50 KB**. The stock home screen is many megabytes.
+- There are **no libraries**, so the APK is tiny compared to the stock Google TV home screen (measured on a TCL Android 14 Google TV):
+
+  | | Afterglow TV (`com.home.livingroom`) | Stock Google TV (`com.google.android.apps.tv.launcherx`) | Difference |
+  |---|---|---|---|
+  | **APK size** (base + splits) | **45.8 KB** (`45,779` bytes) | **25.6 MB** (`25,629,743` bytes) | **~560× smaller** (99.8% smaller) |
+  | **Total on-disk footprint** (compiled app + data + cache) | **~52 KB** (plus small `localStorage` prefs) | **~257 MB** (`37.5 MB` app + `219.9 MB` data, incl. `161.1 MB` cache) | **~4,900× smaller** |
+
+  Memory, measured on the same TV (1.9 GB of RAM) with `dumpsys meminfo`:
+
+  | | Afterglow TV |
+  |---|---|
+  | **On screen** | **~227 MB**: 145 MB for the app (86 MB of it graphics) plus 82 MB for Android's web view |
+  | **Behind another app** | **~74 MB** for the app: the room pauses and Android takes back the graphics memory |
+
+  That's in the same range as the stock home screen while it's on screen, but much lighter while you watch something,
+  because it pauses and doesn't keep fetching recommendations and ads in the background.
 
 ## Troubleshooting
 
@@ -390,7 +452,8 @@ tile and change **View outside** and **In the distance**.
 
 **The fireplace TV only shows logos.**
 Run the `allow_listener` ADB command from [Install](#install-on-your-tv), then play something in the app. Some apps don't
-share what they're playing, or don't share artwork.
+share what they're playing (Netflix shares nothing), or share a title but no artwork. See
+[The TV over the fireplace](#the-tv-over-the-fireplace).
 
 **The animation stutters.**
 Set `MAX_W` to `960`.
@@ -401,6 +464,11 @@ Also turn off `com.google.android.tungsten.setupwraith`, as shown in
 
 **"Unknown package" when turning off the stock home screen.**
 Your TV uses a different name for it. Find it with `adb shell pm list packages launcher`.
+
+**Some remote buttons (Settings, Netflix, Prime Video, etc.) don't work.**
+TV manufacturers map remote buttons to different keycodes, and some rely on the disabled stock launcher. See
+[Remote buttons & testing on your TV](#remote-buttons--testing-on-your-tv) to capture your remote's keycodes via ADB
+and map them in `MainActivity.java`.
 
 **An app opens when I meant to move it.**
 Hold OK a little longer: a bit over half a second, until the tile lifts and wiggles.
@@ -421,7 +489,7 @@ adb uninstall com.home.livingroom
 
 ## Contributing
 
-Issues and pull requests are welcome, especially:
+Issues and pull requests are welcome. The [roadmap](ROADMAP.md) lists what's planned next. Especially welcome:
 
 - **Reports from real TVs:** your model, whether it ran smoothly, and screenshots.
 - **The right home screen package names** for other brands.
