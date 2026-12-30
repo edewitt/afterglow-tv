@@ -4,17 +4,17 @@ plugins {
 
 android {
     namespace = "com.home.livingroom"
-    compileSdk = 34
+    compileSdk = 36
+    buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId = "com.home.livingroom"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
     buildTypes {
         release {
-            // R8 strips unused code; the default rules keep the @JavascriptInterface bridge methods
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -24,5 +24,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
+    }
+    lint {
+        // AGP 8.5 lint cannot parse decimal preview SDK folder names (e.g. android-37.0)
+        checkReleaseBuilds = false
     }
 }

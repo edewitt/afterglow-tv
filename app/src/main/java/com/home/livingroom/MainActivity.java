@@ -3,81 +3,170 @@ package com.home.livingroom;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.media.tv.TvContract;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.util.Base64;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
 import android.view.KeyEvent;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebView;
+import android.widget.FrameLayout;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.io.ByteArrayOutputStream;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
+/**
+ * Pure-Java Google TV / Android TV home screen launcher (no WebView, no HTML, zero libraries).
+ */
 public class MainActivity extends Activity {
-    private WebView web;
-    private String appsKey, appsJson; // last app list, rebuilt only when apps are installed, removed or updated
+
+    private PrefsStore prefs;
+    private WeatherService weather;
+    private RoomView roomView;
+    private ClockOverlayView clockView;
+    private AppRowView appRowView;
+    private SettingsOverlayView settingsView;
 
     @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        web = new WebView(this);
-        web.setBackgroundColor(Color.BLACK);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true); // caches the location and the view out the window
-        web.addJavascriptInterface(new Bridge(), "Android");
-        web.loadUrl("file:///android_asset/index.html");
-        setContentView(web);
-        web.requestFocus();
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        prefs = new PrefsStore(this);
+        weather = new WeatherService(prefs, () -> {
+            if (clockView != null) clockView.updateText();
+            if (roomView != null) roomView.invalidateWindowStill();
+            if (settingsView != null) settingsView.refreshIfOpen();
+        });
+
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int topMargin = Math.round(dm.heightPixels * 0.035f);
+        int rightMargin = Math.round(dm.widthPixels * 0.03f);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        root.setClipChildren(false);
+
+        roomView = new RoomView(this, weather);
+        root.addView(roomView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        clockView = new ClockOverlayView(this, weather);
+        FrameLayout.LayoutParams clockLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        clockLp.topMargin = topMargin;
+        clockLp.rightMargin = rightMargin;
+        root.addView(clockView, clockLp);
+
+        appRowView = new AppRowView(this, prefs, new AppRowView.Actions() {
+            @Override
+            public void onLaunchApp(String pkg) {
+                launchPkg(pkg);
+            }
+
+            @Override
+            public void onOpenTvSettings() {
+                start(new Intent(Settings.ACTION_SETTINGS));
+            }
+
+            @Override
+            public void onOpenAfterglowSettings() {
+                settingsView.open();
+            }
+        });
+        root.addView(appRowView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        settingsView = new SettingsOverlayView(this, prefs, weather, new SettingsOverlayView.Listener() {
+            @Override
+            public void onPrefsChanged(boolean weatherRefreshNeeded) {
+                roomView.invalidateWindowStill();
+                if (weatherRefreshNeeded) weather.fetchWeather();
+            }
+
+            @Override
+            public void onClosed() {
+                clockView.updateText();
+            }
+        });
+        root.addView(settingsView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        setContentView(root);
+        applyPreviewIntent(getIntent());
+        weather.start();
+        appRowView.reloadApps();
     }
 
     @Override
-    protected void onPause() {
-        super.onPause();
-        // stop animating while another app is on screen, so the room doesn't slow that app down
-        web.evaluateJavascript("window.onHide && onHide()", null); // free the canvases' graphics memory
-        web.onPause(); web.pauseTimers();
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applyPreviewIntent(intent);
+    }
+
+    private void applyPreviewIntent(Intent intent) {
+        if (!weather.overrides.applyFromIntent(intent)) return;
+        roomView.onPreviewApplied();
+        clockView.updateText();
+        if (weather.overrides.lat != null && weather.overrides.lon != null) {
+            weather.fetchWeather();
+            weather.findScenery();
+        } else if (intent != null && intent.getBooleanExtra("reset", false)) {
+            weather.fetchWeather();
+            weather.findScenery();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        web.resumeTimers(); web.onResume();
-        web.evaluateJavascript("window.onShow && onShow()", null);
-        // pick up apps installed/removed while we were in the background
-        web.evaluateJavascript("window.reloadApps && reloadApps()", null);
+        roomView.onShow();
+        clockView.start();
+        appRowView.reloadApps();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Pause animation and release offscreen bitmaps so foreground apps get maximum RAM/GPU
+        roomView.onHide();
+        clockView.stop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        weather.destroy();
+        appRowView.destroy();
     }
 
     @Override
     public void onBackPressed() {
-        // we are the home screen: there is nowhere to go back to, but Back cancels moving an app
-        web.evaluateJavascript("window.onBack && onBack()", null);
+        if (settingsView.isOpen()) {
+            settingsView.onBack();
+        } else {
+            appRowView.onBack();
+        }
+        // Home screen: never finish() on Back
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        // Buttons the stock home screen handled itself. Power, volume, mute, Home, Assistant, Input and the
-        // YouTube/Netflix buttons are handled by the system and never get here.
         boolean up = e.getAction() == KeyEvent.ACTION_UP;
-        switch (e.getKeyCode()) {
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        int code = e.getKeyCode();
+
+        // System / hardware remote buttons handled globally
+        switch (code) {
             case KeyEvent.KEYCODE_SETTINGS:
             case KeyEvent.KEYCODE_NOTIFICATION: // Google TV / TCL Settings (⚙) / Dashboard button
                 if (up) start(new Intent(Settings.ACTION_SETTINGS));
                 return true;
-            case KeyEvent.KEYCODE_MENU: // ☰ / Info button: Afterglow's own settings
+            case KeyEvent.KEYCODE_MENU:
             case KeyEvent.KEYCODE_INFO:
-                if (up) web.evaluateJavascript("window.onMenu && onMenu()", null);
+                if (up) {
+                    if (settingsView.isOpen()) settingsView.close();
+                    else if (!appRowView.isMoving()) settingsView.open();
+                }
                 return true;
             case 4062: // TCL remote Netflix button
                 if (up) launchPkg("com.netflix.ninja");
@@ -88,17 +177,49 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_SEARCH:
                 if (up) start(new Intent(Intent.ACTION_ASSIST));
                 return true;
-            case KeyEvent.KEYCODE_GUIDE: case KeyEvent.KEYCODE_TV: case KeyEvent.KEYCODE_DVR:
-                // shortcut: opens whichever app handles live channels, if the TV has one; nothing happens otherwise
+            case KeyEvent.KEYCODE_GUIDE:
+            case KeyEvent.KEYCODE_TV:
+            case KeyEvent.KEYCODE_DVR:
                 if (up) start(new Intent(Intent.ACTION_VIEW, TvContract.Channels.CONTENT_URI));
                 return true;
-            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_MEDIA_PLAY: case KeyEvent.KEYCODE_MEDIA_PAUSE:
-            case KeyEvent.KEYCODE_MEDIA_STOP: case KeyEvent.KEYCODE_MEDIA_NEXT: case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: case KeyEvent.KEYCODE_MEDIA_REWIND:
-                // send play/pause etc. to whatever was last playing (music keeps going behind the home screen)
-                ((AudioManager) getSystemService(AUDIO_SERVICE)).dispatchMediaKeyEvent(e);
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+            case KeyEvent.KEYCODE_MEDIA_NEXT:
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+                if (am != null) am.dispatchMediaKeyEvent(e);
                 return true;
         }
+
+        // Route to Settings overlay when open
+        if (settingsView.isOpen()) {
+            if (settingsView.handleKeyEvent(e)) return true;
+            return super.dispatchKeyEvent(e);
+        }
+
+        // Route D-pad & OK to AppRowView
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (down) appRowView.onMoveHorizontal(-1);
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (down) appRowView.onMoveHorizontal(1);
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+            if (down) appRowView.onOkDown(e.getRepeatCount() > 0);
+            else if (up) appRowView.onOkUp();
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+            if (down) onBackPressed();
+            return true;
+        }
+
         return super.dispatchKeyEvent(e);
     }
 
@@ -111,63 +232,10 @@ public class MainActivity extends Activity {
     private void start(Intent i) {
         if (i == null) return;
         runOnUiThread(() -> {
-            try { startActivity(i); } catch (Exception ignored) { }
-        });
-    }
-
-    class Bridge {
-        @JavascriptInterface
-        public String getApps() {
-            PackageManager pm = getPackageManager();
-            Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-            List<ResolveInfo> list = pm.queryIntentActivities(q, 0);
-            // an app's install path changes when it is updated, so this key catches installs, removals and updates
-            StringBuilder key = new StringBuilder();
-            for (ResolveInfo ri : list) key.append(ri.activityInfo.applicationInfo.sourceDir).append('|');
-            if (key.toString().equals(appsKey)) return appsJson;
-            Map<ResolveInfo, String> labels = new HashMap<>();
-            for (ResolveInfo ri : list) labels.put(ri, ri.loadLabel(pm).toString());
-            list.sort((a, b) -> labels.get(a).compareToIgnoreCase(labels.get(b)));
-            JSONArray out = new JSONArray();
-            for (ResolveInfo ri : list) {
-                if (ri.activityInfo.packageName.equals(getPackageName())) continue;
-                try {
-                    Drawable banner = ri.activityInfo.loadBanner(pm);
-                    JSONObject o = new JSONObject();
-                    o.put("pkg", ri.activityInfo.packageName);
-                    o.put("label", labels.get(ri));
-                    o.put("banner", banner != null);
-                    o.put("icon", toDataUrl(banner != null ? banner : ri.loadIcon(pm)));
-                    out.put(o);
-                } catch (Exception ignored) { }
+            try {
+                startActivity(i);
+            } catch (Exception ignored) {
             }
-            appsKey = key.toString(); appsJson = out.toString();
-            return appsJson;
-        }
-
-        @JavascriptInterface
-        public void launch(String pkg) {
-            launchPkg(pkg);
-        }
-
-        @JavascriptInterface
-        public void openSettings() {
-            start(new Intent(Settings.ACTION_SETTINGS));
-        }
-    }
-
-    private static String toDataUrl(Drawable d) {
-        int w = d.getIntrinsicWidth() > 0 ? d.getIntrinsicWidth() : 192;
-        int h = d.getIntrinsicHeight() > 0 ? d.getIntrinsicHeight() : 192;
-        // tiles are at most ~320x180 on screen: bigger banners only cost memory and load time
-        float s = Math.min(1f, Math.min(320f / w, 180f / h));
-        w = Math.max(1, Math.round(w * s)); h = Math.max(1, Math.round(h * s));
-        Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(bmp);
-        d.setBounds(0, 0, w, h);
-        d.draw(c);
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        bmp.compress(Bitmap.CompressFormat.PNG, 100, bytes);
-        return "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
+        });
     }
 }

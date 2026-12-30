@@ -26,9 +26,9 @@ button, or to use TCL's own dashboard (`com.tcl.dashboard/.MainActivity`), which
 
 ### Plan
 
-1. **From the home screen:** in `MainActivity.dispatchKeyEvent`, send `KEYCODE_NOTIFICATION` and `KEYCODE_SETTINGS` to a
-   page callback such as `window.onQuickSettings()` instead of opening full settings. In `index.html`, slide in a
-   see-through panel from the right while the room stays visible behind it.
+1. **From the home screen:** in `MainActivity.dispatchKeyEvent`, toggle a native `QuickSettingsOverlayView` on
+   `KEYCODE_NOTIFICATION` and `KEYCODE_SETTINGS` instead of opening full settings, sliding a translucent panel in from
+   the right while `RoomView` stays visible behind it.
 2. **From any app (to try):** register a small transparent activity for the intent above:
 
    ```xml
@@ -53,9 +53,9 @@ button, or to use TCL's own dashboard (`com.tcl.dashboard/.MainActivity`), which
    | Accounts and profiles | `android.settings.USER_SETTINGS` |
    | Bluetooth and accessories | `com.android.tv.settings/com.tcl.settings.accessories.AccessoriesActivity`, or `android.settings.BLUETOOTH_SETTINGS` on other TVs |
    | Developer options | `android.settings.APPLICATION_DEVELOPMENT_SETTINGS` |
-   | Afterglow settings | the existing `onMenu()` in `index.html` |
+   | Afterglow settings | the existing `SettingsOverlayView` |
 
-4. **Layout:** the time, date and weather at the top (already worked out in `index.html`), a grid of the tiles above,
+4. **Layout:** the time, date and weather at the top (already provided by `WeatherService`), a grid of the tiles above,
    and optionally media controls (play/pause) for whatever is playing.
 
 ## Pets: dog, cat or none
@@ -77,7 +77,7 @@ A cat in place of the dog, with its own routine instead of a reskinned dog:
   4. The cat hops down and laps at the puddle, then wanders off to nap.
   5. The puddle shrinks and dries over a few minutes.
 - **Getting the glass back on the table** (the open question). Options, best first:
-  - **While no one is looking:** reset the glass and dry the floor in `window.onHide`, while another app is on screen.
+  - **While no one is looking:** reset the glass and dry the floor in `RoomView.onHide()`, while another app is on screen.
     Coming back home, it's quietly back on the table, as if someone tidied up. Costs nothing and never looks odd.
   - **After the cat leaves the room:** reset it only when the cat is out of view, so you never see it reappear.
   - **A hand reaches in** from the edge of the screen and sets a fresh glass down. Fun, but a person in the scene is a
@@ -103,25 +103,26 @@ With no pet, the room needs a few small surprises of its own, so it doesn't feel
 
 ### Where it touches the code
 
-- `index.html`: the dog lives in `SPOTS`, `updateDog`, `drawDog`, `goOutside`/`comeInside` and the bunny/turkey chase
-  code. A pet setting picks which update and draw functions run in `frame()`; `None` skips them and the bed.
-- The settings panel rows (add **Pet** with Dog / Cat / None), and `localStorage` for the choice.
+- `DogController.java` / `RoomView.java`: the dog and yard chase live in `DogController`. A pet setting picks which pet
+  controller updates and draws each frame; `None` skips them and the bed.
+- `SettingsOverlayView.java` and `PrefsStore.java`: add a **Pet** row (Dog / Cat / None) stored in `SharedPreferences`.
 - New drawing: the cat's poses (sit, loaf, walk, hop, lap, paw swipe), the side table, the glass, the water and the
   puddle.
-- The self-test (`#selftest`): add checks for the pet setting and for the glass resetting in `onHide`.
-- README: the dog section becomes a Pets section with all three choices.
+- `README.md`: the dog section becomes a Pets section with all three choices.
 
 ## Performance
 
-Measured on a TCL Google TV with 1.9 GB of RAM (see the README for the numbers). Done: 30 fps, 1280 px drawing, the
-view outside drawn once a second, the painting drawn only when the season changes, smaller app icons, and canvases freed and
-the room paused while another app is on screen.
+Measured on a TCL Google TV with 1.9 GB of RAM (see the README for the full table).
+
+Done:
+- **Pure-Java native Android `Canvas` rendering (removed `WebView`):** eliminated Chromium startup and ~82–105 MB of
+  WebView RAM, cutting cold start from 2,854 ms to **1,116 ms** (2.56× faster), active CPU from ~116% to **34.3%**
+  (81% CPU idle), and >33 ms frame drops from 21.36% to **0.00%**.
+- **Pre-rendered steady room glows:** floor lamp, fireplace room glow, and Christmas light glows are pre-rendered into
+  reusable bitmaps drawn with alpha instead of allocating `RadialGradient`s every frame.
+- **Direct `Drawable` app banners** loaded on a background thread (no PNG/Base64 encoding), 30 fps pacing, 1280 px
+  drawing, 1-Hz window scenery cache, seasonal painting cache, and offscreen bitmaps recycled in `onPause()`.
 
 Still open:
-
-- **Fewer gradients per frame:** `fire()`, `candle()`, `light()` and `sky()` create gradients every frame. Pre-drawing
-  the steady glows (lamp, fire glow) into small canvases and drawing them with `globalAlpha` would cut garbage
-  collection and graphics work.
-- **Native drawing:** about 82 MB of the memory on screen is Android's web view. Redrawing the room with Android's own
-  `Canvas` would remove it, but lose the single editable `index.html` and the browser preview. Only worth it for TVs with
-  1 GB of RAM.
+- **Pre-bake fire tongue gradients:** `DecorRenderer.drawFire()` still creates per-tongue `LinearGradient` shaders on
+  each frame; pre-caching or sharing flame shaders could trim the remaining ~10 ms GPU time even further.

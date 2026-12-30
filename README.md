@@ -8,7 +8,7 @@ Afterglow TV replaces the stock Google TV home screen, with its rows of ads and 
 at night. A fire crackles, a dog naps by the hearth, and the window shows your real sky: the actual time of day, your local
 weather and the season, with a view that matches where you live. Your apps sit in a simple row along the bottom.
 
-No ads, no tracking, no accounts. The whole thing is about 50 KB.
+No ads, no tracking, no accounts, and no WebView. The whole app is pure Java (~70 KB).
 
 <a href="https://www.buymeacoffee.com/edewitt" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a>
 
@@ -48,7 +48,7 @@ The town and weather were set by hand for each shot.</sub>
 - [Make it your home screen](#make-it-your-home-screen)
 - [Remote buttons & testing on your TV](#remote-buttons--testing-on-your-tv)
 - [Settings](#settings)
-- [Preview and tweak it on a computer](#preview-and-tweak-it-on-a-computer)
+- [Preview scenes live via ADB](#preview-scenes-live-via-adb)
 - [Privacy](#privacy)
 - [How it works](#how-it-works)
 - [Troubleshooting](#troubleshooting)
@@ -333,43 +333,49 @@ On **Automatic**, each row shows what Afterglow picked, for example "Automatic (
 
 ### In the code
 
-These are at the top of [`app/src/main/assets/index.html`](app/src/main/assets/index.html). Change them, rebuild and
-reinstall. `LAT`/`LON` win over the Location picked on the TV.
+These are at the top of [`app/src/main/java/com/home/livingroom/Config.java`](app/src/main/java/com/home/livingroom/Config.java). Change them, rebuild and reinstall. `LAT`/`LON` win over the Location picked on the TV.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `LAT`, `LON` | `null` | Your location, for example `const LAT = 41.88, LON = -87.63;`. When `null`, it's looked up from your internet connection. Set it if the town shown in the corner is wrong; that also stops the IP lookup. |
-| `COUNTRY` | `null` | Two-letter country code (`'US'`, `'CA'`, `'GB'`…). It controls country-specific holidays and °F/°C. When `null`, it comes from your location, or else the TV's language setting. |
-| `SCENERY` | `null` | The view out the window: `'city'`, `'suburbs'` or `'fields'`, optionally with `'mountains'` or `'hills'`, for example `'suburbs hills'`. When `null`, it's picked from your location. |
+| `LAT`, `LON` | `null` | Your location, for example `public static final Double LAT = 41.88, LON = -87.63;`. When `null`, it's looked up from your internet connection. Set it if the town shown in the corner is wrong; that also stops the IP lookup. |
+| `COUNTRY` | `null` | Two-letter country code (`"US"`, `"CA"`, `"GB"`…). It controls country-specific holidays and °F/°C. When `null`, it comes from your location, or else the TV's language setting. |
+| `SCENERY` | `null` | The view out the window: `"city"`, `"suburbs"` or `"fields"`, optionally with `"mountains"` or `"hills"`, for example `"suburbs hills"`. When `null`, it's picked from your location. |
 | `MAX_W` | `1280` | Drawing width in pixels. Try `1920` for a sharper picture on a fast TV, or `960` if it still stutters. |
 
-## Preview and tweak it on a computer
+## Preview scenes live via ADB
 
-The whole room is a single web page, so you can work on it without a TV:
+You can preview any time of day, date, weather, scenery, holiday, or location **live on your TV (or an Android TV emulator)** without rebuilding by sending intent extras over ADB. Each command replaces previous overrides unless `--ez merge true` is included.
 
-1. Open `app/src/main/assets/index.html` in a desktop browser.
-2. Use the **arrow keys** and **Enter** like the remote. The app tiles are placeholders on a computer; the real apps load
-   on the TV.
-3. Add overrides after `#` in the address to try other times, weather, holidays and views, for example:
+```
+adb shell am start -n com.home.livingroom/.MainActivity --ef hour 21 --ei month 12 --ei day 25 --ei code 73 --es scene "city-mountains" --es holiday christmas --es event santa --es painting christmas
+```
 
-   ```
-   index.html#hour=21&month=12&code=73&scene=fields-mountains
-   ```
-
-| Override | Example | What it does |
+| Extra | Example | What it does |
 |---|---|---|
-| `hour` | `hour=6.5` | Time of day, in hours (6.5 = 6:30 AM) |
-| `month` | `month=10` | Month, 1–12 |
-| `code` | `code=73` | Weather, as a [WMO weather code](https://open-meteo.com/en/docs#weather_variable_documentation): 0 clear, 3 cloudy, 61 rain, 73 snow, 75 heavy snow |
-| `holiday` | `holiday=halloween` | Decoration: `christmas`, `halloween`, `harvest`, `valentines`, `stpatricks`, `easter` or `plant` |
-| `event` | `event=santa` | Window scene: `santa`, `fireworks`, `newyear`, `turkey` or `bunny` |
-| `scene` | `scene=city-mountains` | The view out the window, like `SCENERY` |
-| `painting` | `painting=halloween` | Painting: `winter`, `spring`, `summer`, `autumn`, or a holiday: `newyear`, `valentines`, `stpatricks`, `easter`, `july4`, `halloween`, `thanksgiving`, `christmas` |
-| `fire` | `fire=out` | Puts the fire out |
-| `speed` | `speed=60` | Runs the dog, fire and candle schedule faster (60 makes a minute pass in a second) |
-| `selftest` | `selftest` | Checks the holiday dates, window scenes and sun times, and prints `SELFTEST PASS` or what failed in the browser console |
+| `hour` | `--ef hour 6.5` | Time of day, in hours (`6.5` = 6:30 AM) |
+| `year`, `month`, `day` | `--ei month 10 --ei day 31` | Date override (`month` 1–12; defaults to day 15 if `day` omitted) |
+| `code` | `--ei code 73` | Weather, as a [WMO weather code](https://open-meteo.com/en/docs#weather_variable_documentation): `0` clear, `1` mostly clear, `2` partly cloudy, `3` cloudy, `61` rain, `73` snow, `75` heavy snow |
+| `temp` | `--ei temp 26` | Temperature displayed in the top-right corner |
+| `holiday` | `--es holiday halloween` | Decoration: `christmas`, `halloween`, `harvest`, `valentines`, `stpatricks`, `easter` or `plant` |
+| `event` | `--es event santa` | Window scene: `santa`, `fireworks`, `newyear`, `turkey` or `bunny` |
+| `scene` | `--es scene "city-mountains"` | The view out the window, like `SCENERY` |
+| `painting` | `--es painting halloween` | Painting: `winter`, `spring`, `summer`, `autumn`, or a holiday: `newyear`, `valentines`, `stpatricks`, `easter`, `july4`, `halloween`, `thanksgiving`, `christmas` |
+| `fire` | `--es fire out` | `out` puts the fire and candles out immediately; `on` relights them immediately |
+| `speed` | `--ef speed 60` | Runs the dog, fire and candle schedule faster (`60` makes a minute pass in a second; rescales live) |
+| `city`, `lat`, `lon`, `country` | `--es city Denver --ef lat 39.74 --ef lon -104.99 --es country US` | Location override (fetches real weather and scenery when `lat`/`lon` are set) |
+| `merge` | `--ez merge true` | Layer new flags onto existing overrides instead of replacing them |
+| `reset` | `--ez reset true` | Clears all overrides and returns to live time, location, and weather |
 
-Press and hold **Enter** to try rearranging the app tiles, and use **Esc** as the remote's Back button.
+To capture a PNG screenshot or a looping animated WebP/GIF from your TV:
+
+```
+adb exec-out screencap -p > screenshot.png
+
+adb shell screenrecord --time-limit 6 /sdcard/afterglow.mp4
+adb pull /sdcard/afterglow.mp4 .
+adb shell rm /sdcard/afterglow.mp4
+ffmpeg -i afterglow.mp4 -vf "fps=15,scale=960:-1:flags=lanczos" -loop 0 -c:v libwebp -quality 75 afterglow.webp
+```
 
 ## Privacy
 
@@ -388,41 +394,50 @@ the TV**: they're saved in the app's private storage and never sent anywhere.
 
 ## How it works
 
-The app is deliberately tiny:
+Afterglow TV is **100% pure Java with zero external libraries and no `WebView`**:
 
 ```
 app/src/main/
 ├── AndroidManifest.xml                       home-screen app + permissions
-├── assets/index.html                         the whole room: drawing, animation, weather, holidays
 └── java/com/home/livingroom/
-    └── MainActivity.java                     full-screen web view + bridge to Android
+    ├── MainActivity.java                     activity, TV remote key routing & ADB preview intents
+    ├── Config.java                           virtual canvas constants, overrides, PRNG & color/shader helpers
+    ├── PreviewOverrides.java                 live ADB intent override parser
+    ├── PrefsStore.java                       SharedPreferences storage (prefs, app order, caches)
+    ├── HolidayCalendar.java                  seasons, holidays, holiday paintings & window events
+    ├── WeatherService.java                   background IP location & Open-Meteo weather/elevation/geocoding
+    ├── RoomView.java                         30 fps hardware-accelerated Canvas view & static room cache
+    ├── WindowRenderer.java                   sky, sun/moon, clouds, scenery, fence, tree, weather, Santa, fireworks
+    ├── PaintingRenderer.java                 cached seasonal & holiday paintings over the fireplace
+    ├── DogController.java                    dog state machine, ball play, Easter bunny & Thanksgiving turkey chase
+    ├── DecorRenderer.java                    fireplace flames, candles, holiday decor, clock hands & room lighting
+    ├── ClockOverlayView.java                 top-right clock, date, weather & sunrise/sunset HUD
+    ├── AppRowView.java                       bottom app row (direct Drawable banners) & long-press reordering
+    └── SettingsOverlayView.java              native D-pad Afterglow Settings modal & town search
 ```
 
-- **`MainActivity`** registers as a home screen and shows `index.html` full screen. It gives the page a small bridge to
-  Android, which can list the installed TV apps with their banners and icons, and open an app or Settings. It remembers the app list and only rebuilds it when an app is installed, removed or updated, so coming
-  back to the home screen is quick. It also passes the remote's Back button to the page, and pauses the page while
-  another app is on screen so the room never slows that app down.
-- **`index.html`** draws everything on a canvas, in code, with no image files. The room is drawn once and kept. The view
-  outside, with its fence and tree, is redrawn once a second. The moving parts are redrawn 30 times a second: the sky,
-  snow and rain, the fire and the dog. The painting is
-  redrawn only when the season changes. It also handles the app row,
-  including rearranging, and saves your app order, location and view in the web view's local storage.
-- There are **no libraries**, so the APK is tiny compared to the stock Google TV home screen (measured on a TCL Android 14 Google TV):
+- **Native rendering (`RoomView` + renderers):** Draws everything directly on Android's hardware-accelerated `Canvas` with no image files. The static room and vignette are cached once into offscreen `Bitmap`s, the view outside is redrawn once a second, the painting is redrawn only when the season or holiday changes, steady room glows are pre-rendered, and moving parts animate at a steady 30 fps. When another app takes the screen, `onPause()` stops the loop and recycles the offscreen bitmaps so foreground apps get maximum RAM and GPU headroom.
+- **Native UI (`AppRowView`, `ClockOverlayView`, `SettingsOverlayView`):** Queries `CATEGORY_LEANBACK_LAUNCHER` apps on a background thread and renders their `Drawable` banners/icons directly in `ImageView`s (no PNG/Base64 encoding), persists app order and preferences in `SharedPreferences`, and runs on both 32-bit (`armeabi-v7a`) and 64-bit (`arm64-v8a`) TVs.
 
-  | | Afterglow TV (`com.home.livingroom`) | Stock Google TV (`com.google.android.apps.tv.launcherx`) | Difference |
-  |---|---|---|---|
-  | **APK size** (base + splits) | **45.8 KB** (`45,779` bytes) | **25.6 MB** (`25,629,743` bytes) | **~560× smaller** (99.8% smaller) |
-  | **Total on-disk footprint** (compiled app + data + cache) | **~52 KB** (plus small `localStorage` prefs) | **~257 MB** (`37.5 MB` app + `219.9 MB` data, incl. `161.1 MB` cache) | **~4,900× smaller** |
+### Performance & footprint
 
-  Memory, measured on the same TV (1.9 GB of RAM) with `dumpsys meminfo`:
+Measured on a real **TCL Android 14 Google TV** (`TCL-NA-RT2875-P01`, `armeabi-v7a` 32-bit, 4-core CPU, ~1.9 GB RAM) comparing the stock Google TV home screen, the earlier HTML/`WebView` version, and the current pure-Java version:
 
-  | | Afterglow TV |
-  |---|---|
-  | **On screen** | **~227 MB**: 145 MB for the app (86 MB of it graphics) plus 82 MB for Android's web view |
-  | **Behind another app** | **~74 MB** for the app: the room pauses and Android takes back the graphics memory |
+| Metric | Stock Google TV (`launcherx`) | Previous HTML / WebView | Current Pure Java | Pure Java vs. HTML |
+|---|---:|---:|---:|---|
+| **APK size** (base + splits) | 25.6 MB (`25,629,743` B) | 45.8 KB (`45,779` B) | **~70 KB** | ~366× smaller than stock |
+| **On-disk footprint** | ~257 MB (incl. 161 MB cache) | ~52 KB | **~75 KB** | ~3,400× smaller than stock |
+| **Cold start** (`am start -W`) | — | 2,854 ms | **1,116 ms** | **2.56× faster** |
+| **Active RAM (total PSS)** | ~180–260 MB *(typical)* | **~227–255 MB** (`145–149 MB` app + `82–105 MB` Chromium WebView) | **98.8–122.1 MB** (single process, no WebView) | **~50–60% less RAM (~105–155 MB saved)** |
+| **Background / idle RAM (PSS)** | — | ~73 MB (+ WebView process) | **53.7 MB** | Lighter |
+| **Graphics / GPU RAM** | — | 86.2 MB | **43.7–51.0 MB** | **~41–50% less GPU RAM** |
+| **Active CPU** (`top`, 400% max) | — | **~116%** (`80.6%` app + `35.4%` WebView) | **34.3%** (81% CPU idle) | **~3.4× less CPU** |
+| **Frame time** (50 / 90 / 95 / 99th) | — | `26 / 34 / 42 / 81 ms` | **`18 / 20 / 21 / 23 ms`** | Rock-solid 30 fps |
+| **GPU time** (50 / 90 / 95 / 99th) | — | `14 / 15 / 15 / 17 ms` | **`10 / 10 / 11 / 11 ms`** | Faster & steadier |
+| **Legacy janky frames (>33 ms)** | — | **21.36%** (`7,268` frames) + 8 GPU stalls | **0.00%** (`0 / 165` frames) | **Zero dropped frames** |
+| **Missed Vsync / Slow UI / High Input Latency** | — | 371 / 420 / 3,711 | **0 / 0 / 0** | Clean |
 
-  That's in the same range as the stock home screen while it's on screen, but much lighter while you watch something,
-  because it pauses and doesn't keep fetching recommendations and ads in the background.
+Because it uses no `WebView`, runs in a single lightweight process, and pauses/releases offscreen bitmaps in the background, it leaves **~81% of total TV CPU idle** on screen and stays lightweight behind streaming apps.
 
 ## Troubleshooting
 
@@ -475,10 +490,9 @@ Issues and pull requests are welcome. The [roadmap](ROADMAP.md) lists what's pla
 - **New holidays and scenes**, such as Lunar New Year, Diwali or Hanukkah, plus seasonal touches and more views out the
   window (coast, desert…).
 
-Most changes only touch `app/src/main/assets/index.html`, and you can check them in a browser with the
-[preview overrides](#preview-and-tweak-it-on-a-computer).
-After changing holidays, window scenes or sun times, open `index.html#selftest` and check the browser console for
-`SELFTEST PASS`.
+Drawing and scene logic live in modular classes under `app/src/main/java/com/home/livingroom/` (`RoomView`,
+`WindowRenderer`, `DecorRenderer`, `PaintingRenderer`, `DogController`, `HolidayCalendar`), and you can test any
+time, weather, scenery, or holiday live on your TV with the [ADB preview commands](#preview-scenes-live-via-adb).
 
 ## Support
 
