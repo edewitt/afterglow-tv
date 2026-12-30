@@ -1166,9 +1166,10 @@ function heart(c, x, y, s) { c.beginPath(); c.moveTo(x, y + s * .35); c.bezierCu
 
 // Christmas tree: tiers [bottom y, half width, height], with ornaments and twinkling lights
 const TIERS = [[778, 88, 112], [708, 72, 106], [642, 56, 100], [582, 40, 96]];
-const R3 = rng(99), ORNAMENTS = [], LIGHTS = [];
+const ORNAMENTS = [], LIGHTS = [];
 TIERS.forEach(([yb, w, h], ti) => {
-  for (let i = 0; i < 6 - ti; i++) { const y = yb - 10 - R3() * h * .55, hw = w * (y - (yb - h)) / h * .8; ORNAMENTS.push([940 - hw + R3() * hw * 2, y, ['#d23a2e', '#e8b93c', '#4a7bd0', '#d8d8e0'][R3() * 4 | 0]]); }
+  const n = 6 - ti, hw = w * .46; // one evenly spaced row per tier, zig-zagging up and down, so ornaments never clump
+  for (let i = 0; i < n; i++) ORNAMENTS.push([940 - hw + hw * 2 * (i + .5) / n, yb - h * .42 + (i % 2 ? -7 : 7), ['#d23a2e', '#e8b93c', '#4a7bd0', '#d8d8e0'][(i + ti) % 4]]);
   for (let i = 0; i <= 8; i++) { const f = i / 8, y = yb - 14 - Math.sin(f * Math.PI) * -8 - h * .1; LIGHTS.push([940 - w * .85 + f * w * 1.7, y, ti]); }
 });
 const LIGHT_COLS = ['255,80,80', '255,210,90', '110,190,255', '120,255,150'];
