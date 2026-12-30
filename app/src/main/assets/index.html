@@ -756,7 +756,7 @@ function candle(c, x, y, t, seed, fl) {
 // ---------- painting over the mantel: a landscape that follows the seasons ----------
 const PAINT = { // sky top/bottom, far hills, near field, sun, tree crown colours (none: snowy pines)
   winter: { sky: ['#93a9bf', '#e3e9ef'], far: '#c3cfdb', field: '#f1f4f8', sun: '#fff8e8', crown: null },
-  spring: { sky: ['#86bfe6', '#e8f4fb'], far: '#97c48f', field: '#a7d685', sun: '#fff3b0', crown: ['#7fbf68', '#f3b3c9'] },
+  spring: { sky: ['#86bfe6', '#e8f4fb'], far: '#97c48f', field: '#a7d685', sun: '#fff3b0', crown: ['#7fbf68', '#6aae58'] },
   summer: { sky: ['#4b9bd9', '#c3e5f7'], far: '#5b9660', field: '#d6c05a', sun: '#ffe17a', crown: ['#3f8a44', '#57a65a'] },
   autumn: { sky: ['#e39e66', '#f5dcb6'], far: '#b2734a', field: '#c78a3f', sun: '#f6c35a', crown: ['#d65f2a', '#e9a23b'] } };
 const pic = document.createElement('canvas'), pix = pic.getContext('2d');
@@ -795,6 +795,8 @@ function painting(c, season) {
     c.lineWidth = 3; c.beginPath(); c.moveTo(bx + 1, by - 34); c.lineTo(bx - 14, by - 52); c.moveTo(bx + 2, by - 40); c.lineTo(bx + 16, by - 56); c.stroke();
     for (let i = 0; i < 9; i++) { c.fillStyle = p.crown[r() < .7 ? 0 : 1];
       c.beginPath(); c.arc(bx + (r() - .5) * 50, by - 62 + (r() - .5) * 30, 12 + r() * 9, 0, 7); c.fill(); }
+    if (season === 'spring') { c.fillStyle = '#f6b8cd'; c.beginPath(); // blossoms
+      for (let i = 0; i < 18; i++) { const px = bx + (r() - .5) * 58, py = by - 62 + (r() - .5) * 36; c.moveTo(px + 3, py); c.arc(px, py, 3, 0, 7); } c.fill(); }
   }
   for (let i = 0; i < 260; i++) { // brush texture
     c.fillStyle = `rgba(${r() < .5 ? '255,255,255' : '0,0,0'},${.03 + r() * .05})`; c.fillRect(x + r() * w, y + r() * h, 3 + r() * 6, 1.5); }
