@@ -2,7 +2,7 @@
 
 **An ad-free, animated home screen for Google TV and Android TV.**
 
-![Afterglow TV in motion: snow falling outside the window, Santa flying past, the Christmas tree lights twinkling, the fire crackling and the dog asleep by the hearth](docs/screenshots/afterglow.gif)
+![Afterglow TV in motion on Christmas night: snow falling outside the window, Santa flying past, the Christmas tree lights twinkling, the Christmas painting over the crackling fire and the dog asleep in its bed](docs/screenshots/afterglow.gif)
 
 Afterglow TV replaces the stock Google TV home screen, with its rows of ads and "sponsored" picks, with a cozy living room
 at night. A fire crackles, a dog naps by the hearth, and the window shows your real sky: the actual time of day, your local
@@ -24,11 +24,10 @@ No ads, no tracking, no accounts. The whole thing is about 50 KB.
 | ![Summer afternoon: city and mountains out the window, the dog playing ball in the yard](docs/screenshots/summer-day.png) | ![Autumn dusk: farm fields and hills, jack-o'-lanterns, the dog napping on the couch](docs/screenshots/autumn-dusk.png) |
 | **Summer afternoon.** City and mountains, and the dog out playing ball in the yard. | **Autumn at dusk.** Farm fields and hills, falling leaves, jack-o'-lanterns, and the dog on the couch. |
 | ![New Year's: fireworks over the city at midnight](docs/screenshots/new-years.png) | ![Easter morning: suburbs in spring, the bunny and the dog in the yard, tulips and painted eggs](docs/screenshots/easter.png) |
-| **New Year's at midnight.** Fireworks over the city. | **Easter morning.** Spring blossoms, suburbs, tulips and eggs, and the bunny out in the yard with the dog. |
+| **New Year's at midnight.** Fireworks over the city, and the New Year painting over the fire. | **Easter morning.** Spring blossoms, suburbs, tulips and eggs, and the bunny out in the yard with the dog. |
 
 <sub>These come from the desktop browser preview, so the app tiles are placeholders. On a TV they show your real apps.
-The town and weather were set by hand for each shot. They were taken before the TV over the fireplace was replaced by a
-painting.</sub>
+The town and weather were set by hand for each shot.</sub>
 
 ---
 
