@@ -818,8 +818,10 @@ const HOLIDAY_ART = {
       c.fillStyle = '#2f6a45';
       for (const [t, b, hw] of [[.4, .0, 34], [.62, .3, 27], [.88, .58, 19]]) { c.beginPath(); c.moveTo(tx, ty - 105 * t - 22);
         c.lineTo(tx + hw, ty - 8 - 105 * b); c.lineTo(tx - hw, ty - 8 - 105 * b); c.fill(); }
-      for (let i = 0; i < 22; i++) { const f = r(), yy = ty - 12 - f * 90, half = 32 * (1 - f) + 3;
-        c.fillStyle = ['#ff5b5b', '#ffd55b', '#5bc8ff', '#f0f0f0'][i % 4]; c.beginPath(); c.arc(tx + (r() - .5) * 2 * half * .85, yy, 2.2, 0, 7); c.fill(); }
+      let k = 0; // ornaments in evenly spaced rows, staggered, so none clump together
+      for (const [j, f] of [.06, .2, .34, .48, .62, .76].entries()) { const yy = ty - 12 - f * 90, half = (32 * (1 - f) + 3) * .7, n = Math.max(1, Math.round(half / 7));
+        for (let i = 0; i < n; i++) { const ox = n === 1 ? 0 : -half + (2 * half) * (i + (j % 2 ? .75 : .25)) / n;
+          c.fillStyle = ['#ff5b5b', '#ffd55b', '#5bc8ff', '#f0f0f0'][k++ % 4]; c.beginPath(); c.arc(tx + ox, yy, 2.2, 0, 7); c.fill(); } }
       const sy = ty - 118; c.fillStyle = rad(c, tx, sy, 24, ['rgba(255,225,120,.6)', 'rgba(255,225,120,0)']); c.fillRect(tx - 24, sy - 24, 48, 48);
       c.fillStyle = '#ffd95b'; c.beginPath();
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 3.5 : 8; c.lineTo(tx + Math.cos(a) * rr, sy + Math.sin(a) * rr); } c.fill();
