@@ -157,18 +157,8 @@ public final class DecorRenderer {
     public void resize() {
         release();
         // Pre-render steady room glow textures (from ROADMAP.md optimization!) to avoid per-frame RadialGradients
-        fireRoomGlow = makeGlowTexture(256, Color.rgb(255, 120, 40), Color.rgb(255, 90, 30));
-        lampRoomGlow = makeGlowTexture(256, Color.rgb(255, 195, 120), Color.rgb(255, 170, 90));
-    }
-
-    private static Bitmap makeGlowTexture(int size, int innerRgb, int outerRgb) {
-        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float half = size * 0.5f;
-        gp.setShader(Config.radial(half, half, half, innerRgb, Config.withAlpha(outerRgb, 0f)));
-        c.drawRect(0, 0, size, size, gp);
-        return b;
+        fireRoomGlow = Config.makeGlowBitmap(256, Color.rgb(255, 120, 40), Color.rgb(255, 90, 30));
+        lampRoomGlow = Config.makeGlowBitmap(256, Color.rgb(255, 195, 120), Color.rgb(255, 170, 90));
     }
 
     /** Immediately aligns flames with preview overrides (e.g. --es fire out/on or nighttime hour). */

@@ -249,6 +249,7 @@ public final class SettingsOverlayView extends FrameLayout {
         if (opt.town == null) {
             weather.clearLocationCacheAndRefresh();
         } else {
+            weather.clearWeatherSnapshot();
             weather.fetchWeather();
         }
         listener.onPrefsChanged(false);

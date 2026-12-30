@@ -1,5 +1,7 @@
 package com.home.livingroom;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -140,6 +142,17 @@ public final class Config {
 
     public static RadialGradient radial(float x, float y, float r, int... colors) {
         return new RadialGradient(x, y, Math.max(1f, r), colors, null, Shader.TileMode.CLAMP);
+    }
+
+    /** Pre-renders a centered radial glow into an offscreen Bitmap so hot loops avoid shader allocation. */
+    public static Bitmap makeGlowBitmap(int size, int innerRgb, int outerRgb) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float half = size * 0.5f;
+        gp.setShader(radial(half, half, half, innerRgb, withAlpha(outerRgb, 0f)));
+        c.drawRect(0, 0, size, size, gp);
+        return b;
     }
 
     /**

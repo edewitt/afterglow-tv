@@ -29,7 +29,6 @@ public final class PreviewOverrides {
     public volatile Double lon = null;
     public volatile String city = null;
     public volatile String country = null;
-    public volatile boolean wasReset = false;
 
     private static final String[] KNOWN_KEYS = {
             "reset", "merge", "hour", "year", "month", "day", "code", "temp",
@@ -55,7 +54,6 @@ public final class PreviewOverrides {
         lon = null;
         city = null;
         country = null;
-        wasReset = false;
     }
 
     /**
@@ -77,10 +75,8 @@ public final class PreviewOverrides {
 
         if (getBool(b, "reset", false)) {
             clear();
-            wasReset = true;
             return true;
         }
-        wasReset = false;
         if (!getBool(b, "merge", false)) {
             clear();
         }

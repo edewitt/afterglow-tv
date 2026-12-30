@@ -13,6 +13,8 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.widget.FrameLayout;
 
+import java.util.Objects;
+
 /**
  * Pure-Java Google TV / Android TV home screen launcher (no WebView, no HTML, zero libraries).
  */
@@ -103,15 +105,18 @@ public class MainActivity extends Activity {
     }
 
     private void applyPreviewIntent(Intent intent) {
-        boolean hadLoc = weather.overrides.lat != null || weather.overrides.lon != null;
+        Double prevLat = (weather.overrides.lat != null && weather.overrides.lon != null) ? weather.overrides.lat : null;
+        Double prevLon = prevLat != null ? weather.overrides.lon : null;
         if (!weather.overrides.applyFromIntent(intent)) return;
-        boolean hasLoc = weather.overrides.lat != null && weather.overrides.lon != null;
-        if ((hadLoc && !hasLoc) || weather.overrides.wasReset) {
+        Double curLat = (weather.overrides.lat != null && weather.overrides.lon != null) ? weather.overrides.lat : null;
+        Double curLon = curLat != null ? weather.overrides.lon : null;
+        boolean locChanged = !Objects.equals(prevLat, curLat) || !Objects.equals(prevLon, curLon);
+        if (locChanged) {
             weather.clearWeatherSnapshot();
         }
         roomView.onPreviewApplied();
         clockView.updateText();
-        if (hasLoc || hadLoc || weather.overrides.wasReset) {
+        if (locChanged) {
             weather.fetchWeather();
             weather.findScenery();
         }

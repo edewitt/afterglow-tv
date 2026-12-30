@@ -301,18 +301,8 @@ public final class WindowRenderer {
         int h = Math.max(1, (int) Math.ceil(Config.WH * k) + 2);
         stillBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         stillDestRect.set(Config.WX, Config.WY, Config.WX + w / k, Config.WY + h / k);
-        sunGlowBmp = makeGlowBmp(128, Color.rgb(255, 240, 190));
-        moonGlowBmp = makeGlowBmp(128, Color.rgb(255, 245, 210));
-    }
-
-    private static Bitmap makeGlowBmp(int size, int rgb) {
-        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        float half = size * 0.5f;
-        gp.setShader(Config.radial(half, half, half, rgb, Config.withAlpha(rgb, 0f)));
-        c.drawRect(0, 0, size, size, gp);
-        return b;
+        sunGlowBmp = Config.makeGlowBitmap(128, Color.rgb(255, 240, 190), Color.rgb(255, 240, 190));
+        moonGlowBmp = Config.makeGlowBitmap(128, Color.rgb(255, 245, 210), Color.rgb(255, 245, 210));
     }
 
     public void draw(Canvas c, float t, float dt, WeatherService.Environment e, float k) {
