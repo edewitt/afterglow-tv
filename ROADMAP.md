@@ -58,6 +58,59 @@ button, or to use TCL's own dashboard (`com.tcl.dashboard/.MainActivity`), which
 4. **Layout:** the time, date and weather at the top (already worked out in `index.html`), a grid of the tiles above,
    and optionally media controls (play/pause) for whatever is playing.
 
+## Pets: dog, cat or none
+
+A **Pet** row in Afterglow's settings (hold OK on the ⚙ tile, or press Menu) with three choices: **Dog** (today's
+default), **Cat** or **None**. Saved on the TV like the other settings.
+
+### The cat
+
+A cat in place of the dog, with its own routine instead of a reskinned dog:
+
+- **Naps** in cat places: curled on the couch arm, in a sunbeam on the rug (daytime only), in the dog bed (rename it a
+  pet bed), or loafed on top of the couch back.
+- **The cup of water (the big one):** a small side table by the couch with a glass of water on it.
+  1. The cat hops up onto the table and sits next to the glass, tail swishing.
+  2. It looks at the glass, looks out at the viewer, then slowly pushes it off the edge with one paw.
+  3. The glass tips and falls, water splashes into a puddle on the floor (the glass doesn't break, so no mess to
+     explain).
+  4. The cat hops down and laps at the puddle, then wanders off to nap.
+  5. The puddle shrinks and dries over a few minutes.
+- **Getting the glass back on the table** (the open question). Options, best first:
+  - **While no one is looking:** reset the glass and dry the floor in `window.onHide`, while another app is on screen.
+    Coming back home, it's quietly back on the table, as if someone tidied up. Costs nothing and never looks odd.
+  - **After the cat leaves the room:** reset it only when the cat is out of view, so you never see it reappear.
+  - **A hand reaches in** from the edge of the screen and sets a fresh glass down. Fun, but a person in the scene is a
+    bigger drawing job.
+  - Only do the bit once every few hours, and only while the glass is on the table, so it stays a surprise.
+- **Other cat bits:** chases the red dot of a laser pointer across the floor and walls; bats at a dangling ornament on
+  the Christmas tree; sits on the window sill with its tail twitching while birds, the bunny or the turkey go by
+  outside (cats watch rather than go out and chase). No knocking over candles, which would look like a fire risk.
+- **Holidays:** on Easter and Thanksgiving the cat watches the bunny or turkey from the sill instead of the yard chase.
+
+### None
+
+With no pet, the room needs a few small surprises of its own, so it doesn't feel empty. Ideas:
+
+- **A robot vacuum** that leaves its dock now and then, bumps along the floor and the rug, turns at the couch, and goes
+  back to charge.
+- **A bird feeder** outside the window, with small birds landing, pecking and flying off (more in spring, fewer in
+  winter).
+- **A goldfish bowl** on the side table, with a fish that swims around and sometimes comes to the glass.
+- **A record player** on a shelf that sometimes starts spinning, with little music notes floating up.
+- **The clock:** a cuckoo bird that pops out on the hour.
+- The bunny and turkey still visit the yard on their holidays, just with no chase.
+
+### Where it touches the code
+
+- `index.html`: the dog lives in `SPOTS`, `updateDog`, `drawDog`, `goOutside`/`comeInside` and the bunny/turkey chase
+  code. A pet setting picks which update and draw functions run in `frame()`; `None` skips them and the bed.
+- The settings panel rows (add **Pet** with Dog / Cat / None), and `localStorage` for the choice.
+- New drawing: the cat's poses (sit, loaf, walk, hop, lap, paw swipe), the side table, the glass, the water and the
+  puddle.
+- The self-test (`#selftest`): add checks for the pet setting and for the glass resetting in `onHide`.
+- README: the dog section becomes a Pets section with all three choices.
+
 ## Performance
 
 Measured on a TCL Google TV with 1.9 GB of RAM (see the README for the numbers). Done: 30 fps, 1280 px drawing, the
