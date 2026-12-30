@@ -334,6 +334,12 @@ public final class AppRowView extends FrameLayout {
         else launchFocused();
     }
 
+    public void resetOkState() {
+        main.removeCallbacks(holdRunnable);
+        okDown = false;
+        okHeld = false;
+    }
+
     public boolean onBack() {
         if (moving) {
             cancelMove();
@@ -352,6 +358,7 @@ public final class AppRowView extends FrameLayout {
     private void pickUp() {
         if (idx < 0 || idx >= apps.size()) return;
         if (SETTINGS_PKG.equals(apps.get(idx).pkg)) {
+            resetOkState();
             actions.onOpenAfterglowSettings();
             return;
         }

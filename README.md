@@ -237,7 +237,8 @@ The build needs to know where the Android SDK is. Android Studio sets this up fo
 `sdk.dir=<path to your SDK>` (on Windows, write the path with forward slashes, e.g. `sdk.dir=C:/Android/Sdk`).
 
 The APK ends up in `app/build/outputs/apk/release/`. Release builds are shrunk with R8 and signed with your local debug key.
-That's fine for installing on your own TV, but not for publishing to the Play Store.
+That's fine for installing on your own TV, but not for publishing to the Play Store. To run the dependency-free self-test
+suite (holidays, solar math, and scenery parsing), run `./gradlew selfTest` (or `.\gradlew.bat selfTest` on Windows).
 
 ## Install on your TV
 

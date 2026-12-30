@@ -94,14 +94,9 @@ public final class PreviewOverrides {
 
         String sc = getString(b, "scene");
         if (sc != null) {
-            String[] words = sc.toLowerCase(Locale.US).split("[\\s,-]+");
-            String near = null, far = "flat";
-            for (String w : words) {
-                if ("city".equals(w) || "suburbs".equals(w) || "fields".equals(w)) near = w;
-                if ("mountains".equals(w) || "hills".equals(w) || "flat".equals(w)) far = w;
-            }
-            sceneNear = near;
-            sceneFar = far;
+            String[] parsed = Config.parseScenery(sc);
+            sceneNear = parsed[0];
+            sceneFar = parsed[1];
         }
 
         String hol = getString(b, "holiday");

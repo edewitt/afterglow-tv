@@ -8,7 +8,7 @@ import java.util.Set;
 
 /**
  * Dependency-free self-test mirroring the original index.html#selftest checks plus cross-midnight
- * solar/timezone edge cases. Run with: javac + java -ea com.home.livingroom.SelfTest
+ * solar/timezone edge cases. Run with: ./gradlew selfTest (or .\gradlew.bat selfTest on Windows)
  */
 public final class SelfTest {
     private static int passed = 0;
@@ -117,6 +117,15 @@ public final class SelfTest {
         check("cross-midnight Tokyo afternoon (00:30 local) is full day", tokyoAfternoonOnChicagoClock[0] > 0.99f);
         float[] tokyoMidnightOnChicagoClock = WeatherService.computeSolarState(540f, 950f, 97f);
         check("cross-midnight Tokyo midnight (09:00 local) is night", tokyoMidnightOnChicagoClock[0] < 0.01f && tokyoMidnightOnChicagoClock[3] > 0.4f);
+
+        // Scenery parsing
+        String[] sc1 = Config.parseScenery("city-mountains");
+        eq("scenery city-mountains", sc1[0] + "," + sc1[1], "city,mountains");
+        String[] sc2 = Config.parseScenery("suburbs hills");
+        eq("scenery suburbs hills", sc2[0] + "," + sc2[1], "suburbs,hills");
+        String[] sc3 = Config.parseScenery("fields");
+        eq("scenery fields default far", sc3[0] + "," + sc3[1], "fields,flat");
+        eq("scenery null", Config.parseScenery(null), null);
 
         System.out.println("SELFTEST PASS: " + passed + " checks");
     }

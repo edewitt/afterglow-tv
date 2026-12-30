@@ -3,6 +3,7 @@ package com.home.livingroom;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -46,6 +47,15 @@ public final class WindowRenderer {
             {255, 80, 80}, {255, 215, 90}, {120, 180, 255},
             {150, 255, 160}, {255, 140, 230}, {255, 255, 255}
     };
+    private static final int[] SUN_DAY = {255, 246, 210};
+    private static final int[] SUN_DUSK = {255, 170, 90};
+    private static final int[] CLOUD_N = {45, 50, 70};
+    private static final int[] CLOUD_D = {255, 255, 255};
+    private static final int[] CLOUD_DUSK = {250, 170, 150};
+    private static final int[] CLOUD_GRAY = {150, 155, 165};
+    private static final int[] BUSH_COL = {46, 92, 54};
+    private static final int[] SNOW_COL = {240, 245, 250};
+    private static final int[][] AUTUMN_PAL = {{217, 130, 43}, {184, 69, 42}, {227, 178, 60}};
 
     private static final class Star { float x, y, p, s, r; }
     private static final class Snow { float x, y, r, v, p; }
@@ -91,14 +101,21 @@ public final class WindowRenderer {
 
     private float santaNext = 3f, santaStart = -1f, santaDir = -1f, santaY = 0f;
 
-    // Offscreen 1-Hz scenery cache
+    // Offscreen 1-Hz scenery cache & pre-rendered sky/sun/moon caches
     private Bitmap stillBmp;
+    private Bitmap sunGlowBmp;
+    private Bitmap moonGlowBmp;
     private final RectF stillDestRect = new RectF();
+    private final RectF glowRect = new RectF();
     private float stillAt = -1e9f;
+    private LinearGradient skyShader;
+    private WeatherService.Environment skyEnv;
+    private final int[] skyStops = new int[3];
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint addPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bmpPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint glowPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
     private final int[] tmp1 = new int[3], tmp2 = new int[3], tmp3 = new int[3];
 
@@ -265,6 +282,16 @@ public final class WindowRenderer {
             stillBmp.recycle();
             stillBmp = null;
         }
+        if (sunGlowBmp != null) {
+            sunGlowBmp.recycle();
+            sunGlowBmp = null;
+        }
+        if (moonGlowBmp != null) {
+            moonGlowBmp.recycle();
+            moonGlowBmp = null;
+        }
+        skyShader = null;
+        skyEnv = null;
         stillAt = -1e9f;
     }
 
@@ -274,23 +301,38 @@ public final class WindowRenderer {
         int h = Math.max(1, (int) Math.ceil(Config.WH * k) + 2);
         stillBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         stillDestRect.set(Config.WX, Config.WY, Config.WX + w / k, Config.WY + h / k);
+        sunGlowBmp = makeGlowBmp(128, Color.rgb(255, 240, 190));
+        moonGlowBmp = makeGlowBmp(128, Color.rgb(255, 245, 210));
+    }
+
+    private static Bitmap makeGlowBmp(int size, int rgb) {
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float half = size * 0.5f;
+        gp.setShader(Config.radial(half, half, half, rgb, Config.withAlpha(rgb, 0f)));
+        c.drawRect(0, 0, size, size, gp);
+        return b;
     }
 
     public void draw(Canvas c, float t, float dt, WeatherService.Environment e, float k) {
         c.save();
         c.clipRect(Config.WX, Config.WY, Config.WX + Config.WW, Config.WY + Config.WH);
 
-        // Sky gradient
-        int[] stopColors = new int[3];
-        for (int i = 0; i < 3; i++) {
-            Config.mix(SKY_N[i], SKY_D[i], e.day, tmp1);
-            Config.mix(GRAY_N[i], GRAY_D[i], e.day, tmp2);
-            Config.mix(tmp1, tmp2, e.cloud * 0.8f, tmp3);
-            Config.mix(tmp3, SKY_DUSK[i], e.dusk * 0.75f * (1f - e.cloud * 0.6f), tmp1);
-            stopColors[i] = Config.rgb(tmp1);
+        // Sky gradient (rebuilt only when Environment refreshes, ~1 Hz)
+        if (skyShader == null || skyEnv != e) {
+            skyEnv = e;
+            for (int i = 0; i < 3; i++) {
+                Config.mix(SKY_N[i], SKY_D[i], e.day, tmp1);
+                Config.mix(GRAY_N[i], GRAY_D[i], e.day, tmp2);
+                Config.mix(tmp1, tmp2, e.cloud * 0.8f, tmp3);
+                Config.mix(tmp3, SKY_DUSK[i], e.dusk * 0.75f * (1f - e.cloud * 0.6f), tmp1);
+                skyStops[i] = Config.rgb(tmp1);
+            }
+            skyShader = Config.linear(0, Config.WY, 0, Config.WY + Config.WH, skyStops);
         }
         p.setStyle(Paint.Style.FILL);
-        Config.setShader(p, Config.linear(0, Config.WY, 0, Config.WY + Config.WH, stopColors));
+        Config.setShader(p, skyShader);
         c.drawRect(Config.WX, Config.WY, Config.WX + Config.WW, Config.WY + Config.WH, p);
         p.setShader(null);
 
@@ -308,19 +350,23 @@ public final class WindowRenderer {
         float clear = 1f - e.cloud * 0.85f;
         if (e.sunF >= 0f && e.sunF <= 1f) {
             float sx = arcX(e.sunF), sy = arcY(e.sunF);
-            Config.setShader(p, Config.radial(sx, sy, 150f, Config.argb(255, 240, 190, 0.55f * clear), Color.argb(0, 255, 240, 190)));
-            c.drawRect(sx - 150, sy - 150, sx + 150, sy + 150, p);
-            p.setShader(null);
-            Config.mix(new int[]{255, 246, 210}, new int[]{255, 170, 90}, e.dusk, tmp1);
+            if (sunGlowBmp != null) {
+                glowPaint.setAlpha(Math.max(0, Math.min(255, Math.round(0.55f * clear * 255f))));
+                glowRect.set(sx - 150, sy - 150, sx + 150, sy + 150);
+                c.drawBitmap(sunGlowBmp, null, glowRect, glowPaint);
+            }
+            Config.mix(SUN_DAY, SUN_DUSK, e.dusk, tmp1);
             p.setColor(Config.argb(tmp1, clear));
             c.drawCircle(sx, sy, 30f, p);
         }
         if (e.moonF >= 0f && e.moonF <= 1f) {
             float mx = arcX(e.moonF), my = arcY(e.moonF);
             float a = clear * (1f - e.day);
-            Config.setShader(p, Config.radial(mx, my, 120f, Config.argb(255, 245, 210, 0.35f * a), Color.argb(0, 255, 245, 210)));
-            c.drawRect(mx - 120, my - 120, mx + 120, my + 120, p);
-            p.setShader(null);
+            if (moonGlowBmp != null) {
+                glowPaint.setAlpha(Math.max(0, Math.min(255, Math.round(0.35f * a * 255f))));
+                glowRect.set(mx - 120, my - 120, mx + 120, my + 120);
+                c.drawBitmap(moonGlowBmp, null, glowRect, glowPaint);
+            }
             p.setColor(Config.argb(244, 239, 216, a));
             c.drawCircle(mx, my, 32f, p);
             p.setColor(Config.argb(180, 170, 140, 0.35f * a));
@@ -329,9 +375,9 @@ public final class WindowRenderer {
         }
 
         // Clouds
-        Config.mix(new int[]{45, 50, 70}, new int[]{255, 255, 255}, e.day, tmp1);
-        Config.mix(tmp1, new int[]{250, 170, 150}, e.dusk * 0.5f, tmp2);
-        Config.mix(tmp2, new int[]{150, 155, 165}, e.cloud * 0.5f * e.day, tmp3);
+        Config.mix(CLOUD_N, CLOUD_D, e.day, tmp1);
+        Config.mix(tmp1, CLOUD_DUSK, e.dusk * 0.5f, tmp2);
+        Config.mix(tmp2, CLOUD_GRAY, e.cloud * 0.5f * e.day, tmp3);
         p.setColor(Config.argb(tmp3, 0.8f));
         int cloudCount = Math.min(clouds.length, Math.round(1f + e.cloud * 6f));
         for (int i = 0; i < cloudCount; i++) {
@@ -370,12 +416,12 @@ public final class WindowRenderer {
 
         // Shrub at foot of tree
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Config.rgb(Config.shade(new int[]{46, 92, 54}, lf, tmp1)));
+        p.setColor(Config.rgb(Config.shade(BUSH_COL, lf, tmp1)));
         for (float[] b : BUSH) {
             c.drawCircle(Config.TREE_X + b[0], Config.YARD_Y + b[1], b[2], p);
         }
         if (e.snowGround) {
-            p.setColor(Config.rgb(Config.shade(new int[]{240, 245, 250}, lf, tmp1)));
+            p.setColor(Config.rgb(Config.shade(SNOW_COL, lf, tmp1)));
             for (float[] b : BUSH) {
                 if (b[1] < -5f) {
                     float cx = Config.TREE_X + b[0], cy = Config.YARD_Y + b[1] - b[2] * 0.55f;
@@ -415,7 +461,6 @@ public final class WindowRenderer {
             }
         }
         if ("autumn".equals(e.season) && !e.raining) {
-            int[][] autumnPal = {{217, 130, 43}, {184, 69, 42}, {227, 178, 60}};
             p.setStyle(Paint.Style.FILL);
             for (Leaf l : fallLeaves) {
                 l.y += l.v * dt;
@@ -424,7 +469,7 @@ public final class WindowRenderer {
                     l.x = Config.WX + rng.next() * Config.WW;
                 }
                 int idx = Math.min(2, (int) (l.c * 3f));
-                p.setColor(Config.rgb(Config.shade(autumnPal[idx], lf, tmp1)));
+                p.setColor(Config.rgb(Config.shade(AUTUMN_PAL[idx], lf, tmp1)));
                 c.save();
                 c.translate(l.x + (float) Math.sin(t + l.p) * 22f, l.y);
                 c.rotate((float) Math.toDegrees(t * 2f + l.p));

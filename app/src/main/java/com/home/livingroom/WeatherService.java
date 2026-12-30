@@ -116,7 +116,6 @@ public final class WeatherService {
     public volatile String sceneFar = "flat";
     private volatile Double sceneLat = null;
     private volatile Double sceneLon = null;
-    private volatile boolean sceneBusy = false;
 
     private final Runnable weatherRetryTask = this::fetchWeather;
     private final Runnable sceneryRetryTask = this::findScenery;
@@ -147,8 +146,10 @@ public final class WeatherService {
             if (cs != null) {
                 sceneNear = cs.near;
                 sceneFar = cs.far;
-                sceneLat = cs.lat;
-                sceneLon = cs.lon;
+                if (System.currentTimeMillis() - cs.at < 30L * 86400_000L) {
+                    sceneLat = cs.lat;
+                    sceneLon = cs.lon;
+                }
             }
         }
     }
@@ -255,16 +256,10 @@ public final class WeatherService {
     }
 
     public void applySceneryString(String str) {
-        if (str == null) return;
-        String[] words = str.toLowerCase(Locale.US).split("[\\s,-]+");
-        String near = sceneNear;
-        String far = "flat";
-        for (String w : words) {
-            if ("city".equals(w) || "suburbs".equals(w) || "fields".equals(w)) near = w;
-            if ("mountains".equals(w) || "hills".equals(w) || "flat".equals(w)) far = w;
-        }
-        sceneNear = near;
-        sceneFar = far;
+        String[] parsed = Config.parseScenery(str);
+        if (parsed == null) return;
+        if (parsed[0] != null) sceneNear = parsed[0];
+        sceneFar = parsed[1];
     }
 
     public void fetchWeather() {
@@ -317,8 +312,7 @@ public final class WeatherService {
             applySceneryString(Config.SCENERY);
             return;
         }
-        if (sceneBusy || io.isShutdown()) return;
-        sceneBusy = true;
+        if (io.isShutdown()) return;
         main.removeCallbacks(sceneryRetryTask);
         io.execute(() -> {
             try {
@@ -337,6 +331,11 @@ public final class WeatherService {
                     baseLat = lat;
                     baseLon = lon;
                     qCity = city;
+                }
+                if (sceneLat != null && sceneLon != null && sceneLat == baseLat && sceneLon == baseLon) {
+                    return;
+                }
+                if (!previewLoc) {
                     PrefsStore.CachedScenery cached = prefs.getCachedScenery();
                     if (cached != null && cached.lat == baseLat && cached.lon == baseLon
                             && System.currentTimeMillis() - cached.at < 30L * 86400_000L) {
@@ -403,8 +402,6 @@ public final class WeatherService {
                 notifyListener();
             } catch (Exception ignored) {
                 if (!io.isShutdown()) main.postDelayed(sceneryRetryTask, 60 * 1000L);
-            } finally {
-                sceneBusy = false;
             }
         });
     }
@@ -443,15 +440,20 @@ public final class WeatherService {
         });
     }
 
+    public void clearWeatherSnapshot() {
+        wxCode = null;
+        snowDepth = null;
+        temp = null;
+        sunriseMins = null;
+        sunsetMins = null;
+    }
+
     public void clearLocationCacheAndRefresh() {
         lat = null;
         lon = null;
         city = null;
         locCountry = null;
-        wxCode = null;
-        temp = null;
-        sunriseMins = null;
-        sunsetMins = null;
+        clearWeatherSnapshot();
         prefs.setCachedLocation(null);
         notifyListener();
         fetchWeather();

@@ -4,7 +4,6 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
@@ -85,7 +84,6 @@ public final class DecorRenderer {
     private Bitmap lampRoomGlow;
     private final LinearGradient[] flameShaders = new LinearGradient[3];
     private final LinearGradient candleFlameShader;
-    private final Matrix shaderMatrix = new Matrix();
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint addPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -280,11 +278,12 @@ public final class DecorRenderer {
                     float bx = 1335f + (i + 0.5f) * (170f / n) + Config.nz(t * 1.3f + seed) * 8f;
                     float h = LAYER_H[li] * L0 * (0.65f + 0.35f * (Config.nz(t * 4f + seed) * 0.5f + 0.5f));
                     float w = LAYER_W[li] * (0.5f + 0.5f * L0) * (0.8f + 0.2f * Config.nz(t * 5f + seed));
-                    shaderMatrix.setScale(1f, Math.max(1f, h));
-                    shaderMatrix.postTranslate(0f, base);
-                    shader.setLocalMatrix(shaderMatrix);
+                    c.save();
+                    c.translate(bx, base);
+                    c.scale(1f, Math.max(1f, h));
                     Config.setShader(addPaint, shader);
-                    drawTongue(c, addPaint, bx, base, w, h, Config.nz(t * 3f + seed) * 22f * L0);
+                    drawUnitTongue(c, addPaint, w, Config.nz(t * 3f + seed) * 22f * L0);
+                    c.restore();
                 }
             }
             addPaint.setShader(null);
@@ -308,11 +307,12 @@ public final class DecorRenderer {
         c.restore();
     }
 
-    private void drawTongue(Canvas c, Paint paint, float bx, float base, float w, float h, float sway) {
+    /** Unit-height flame tongue (0 down to -1) scaled via Canvas transform so shaders stay immutable. */
+    private void drawUnitTongue(Canvas c, Paint paint, float w, float sway) {
         path.reset();
-        path.moveTo(bx - w * 0.5f, base);
-        path.cubicTo(bx - w * 0.5f, base - h * 0.5f, bx + sway - w * 0.15f, base - h * 0.75f, bx + sway, base - h);
-        path.cubicTo(bx + sway + w * 0.15f, base - h * 0.75f, bx + w * 0.5f, base - h * 0.5f, bx + w * 0.5f, base);
+        path.moveTo(-w * 0.5f, 0f);
+        path.cubicTo(-w * 0.5f, -0.5f, sway - w * 0.15f, -0.75f, sway, -1f);
+        path.cubicTo(sway + w * 0.15f, -0.75f, w * 0.5f, -0.5f, w * 0.5f, 0f);
         path.close();
         c.drawPath(path, paint);
     }
@@ -347,11 +347,12 @@ public final class DecorRenderer {
             drawGlow(c, x, y - 8f, 30f, Config.argb(255, 230, 160, k * 0.8f));
         }
         float fh = Math.max(1f, 18f * f);
-        shaderMatrix.setScale(1f, fh);
-        shaderMatrix.postTranslate(0f, y);
-        candleFlameShader.setLocalMatrix(shaderMatrix);
+        c.save();
+        c.translate(x, y);
+        c.scale(1f, fh);
         Config.setShader(addPaint, candleFlameShader);
-        drawTongue(c, addPaint, x, y, 8f, fh, sw);
+        drawUnitTongue(c, addPaint, 8f, sw);
+        c.restore();
         addPaint.setShader(null);
     }
 

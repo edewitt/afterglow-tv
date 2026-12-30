@@ -23,17 +23,16 @@ public final class DogController {
     private static final int INK = Color.parseColor("#24170e");
 
     private static final class Spot {
-        final String name;
         final float x, y, dir;
-        Spot(String name, float x, float y, float dir) {
-            this.name = name; this.x = x; this.y = y; this.dir = dir;
+        Spot(float x, float y, float dir) {
+            this.x = x; this.y = y; this.dir = dir;
         }
     }
 
     private static final Spot[] SPOTS = {
-            new Spot("bed", Config.BED_X - 8f, Config.BED_Y + 16f, -1f),
-            new Spot("couch", 540f, 742f, 1f),
-            new Spot("rug", 1120f, Config.FLOOR, 1f)
+            new Spot(Config.BED_X - 8f, Config.BED_Y + 16f, -1f),
+            new Spot(540f, 742f, 1f),
+            new Spot(1120f, Config.FLOOR, 1f)
     };
 
     private static final class Waypoint {

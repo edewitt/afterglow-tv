@@ -150,4 +150,16 @@ public final class Config {
         p.setAlpha(255);
         p.setShader(s);
     }
+
+    /** Parses a scenery string like "city-mountains" or "suburbs hills" into [nearOrNull, far]. */
+    public static String[] parseScenery(String str) {
+        if (str == null) return null;
+        String[] words = str.toLowerCase(java.util.Locale.US).split("[\\s,-]+");
+        String near = null, far = "flat";
+        for (String w : words) {
+            if ("city".equals(w) || "suburbs".equals(w) || "fields".equals(w)) near = w;
+            if ("mountains".equals(w) || "hills".equals(w) || "flat".equals(w)) far = w;
+        }
+        return new String[]{near, far};
+    }
 }

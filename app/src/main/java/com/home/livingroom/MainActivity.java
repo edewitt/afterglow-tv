@@ -105,9 +105,12 @@ public class MainActivity extends Activity {
     private void applyPreviewIntent(Intent intent) {
         boolean hadLoc = weather.overrides.lat != null || weather.overrides.lon != null;
         if (!weather.overrides.applyFromIntent(intent)) return;
+        boolean hasLoc = weather.overrides.lat != null && weather.overrides.lon != null;
+        if ((hadLoc && !hasLoc) || weather.overrides.wasReset) {
+            weather.clearWeatherSnapshot();
+        }
         roomView.onPreviewApplied();
         clockView.updateText();
-        boolean hasLoc = weather.overrides.lat != null && weather.overrides.lon != null;
         if (hasLoc || hadLoc || weather.overrides.wasReset) {
             weather.fetchWeather();
             weather.findScenery();
@@ -126,6 +129,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         // Pause animation and release offscreen bitmaps so foreground apps get maximum RAM/GPU
+        appRowView.resetOkState();
         roomView.onHide();
         clockView.stop();
     }
@@ -163,7 +167,10 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_INFO:
                 if (up) {
                     if (settingsView.isOpen()) settingsView.close();
-                    else if (!appRowView.isMoving()) settingsView.open();
+                    else if (!appRowView.isMoving()) {
+                        appRowView.resetOkState();
+                        settingsView.open();
+                    }
                 }
                 return true;
             case 4062: // TCL remote Netflix button

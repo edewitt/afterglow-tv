@@ -30,3 +30,15 @@ android {
         checkReleaseBuilds = false
     }
 }
+
+tasks.register<JavaExec>("selfTest") {
+    group = "verification"
+    description = "Run dependency-free SelfTest assertions"
+    classpath(
+        tasks.named("compileDebugJavaWithJavac"),
+        tasks.named("compileDebugUnitTestJavaWithJavac"),
+        android.bootClasspath
+    )
+    mainClass.set("com.home.livingroom.SelfTest")
+    jvmArgs("-ea")
+}
