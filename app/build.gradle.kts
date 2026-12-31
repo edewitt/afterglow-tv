@@ -4,8 +4,8 @@ plugins {
 
 android {
     namespace = "com.home.livingroom"
-    compileSdk = 36
-    buildToolsVersion = "37.0.0"
+    compileSdk = (findProperty("compileSdk") as String?)?.toInt() ?: 34
+    (findProperty("buildToolsVersion") as String?)?.let { buildToolsVersion = it }
     defaultConfig {
         applicationId = "com.home.livingroom"
         minSdk = 26
