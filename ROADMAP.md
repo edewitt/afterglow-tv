@@ -115,11 +115,13 @@ With no pet, the room needs a few small surprises of its own, so it doesn't feel
 Measured on a TCL Google TV with 1.9 GB of RAM (see the README for the full table).
 
 Done:
-- **Pure-Java native Android `Canvas` rendering (removed `WebView`):** eliminated Chromium startup and ~82–105 MB of
-  WebView RAM, cutting cold start from 2,854 ms to **1,116 ms** (2.56× faster), active CPU from ~116% to **34.3%**
-  (81% CPU idle), and >33 ms frame drops from 21.36% to **0.00%**.
-- **Pre-rendered steady glows & reusable flame shaders:** floor lamp, fireplace room glow, hearth glow, and Christmas
-  light glows are pre-rendered into reusable bitmaps, fire/candle flame shaders are reused via `Matrix` transforms, and
-  `Environment` is cached once per second instead of allocating `Calendar`/shader objects every frame.
+- **Pure-Java native Android `Canvas` rendering (removed `WebView`):** runs in a single lightweight process with no
+  Chromium overhead, achieving **651 ms** cold start (~3.9× faster than stock Google TV's 2,549 ms), **132.9 MB** active
+  RAM / **65.7 MB** background RAM (~3.1× less background RAM than stock), **~76% CPU idle** while animating at 30 fps,
+  and **2.37%** legacy slow frames vs. stock's 74.57%.
+- **Pre-rendered steady glows & reusable shaders:** floor lamp, fireplace/hearth, candle, Christmas, Halloween, and
+  sun/moon glows are pre-rendered into reusable bitmaps, immutable fire/candle flame shaders are positioned via `Canvas`
+  transforms, and `Environment` + sky gradients are cached once per second instead of allocating `Calendar`/shader
+  objects every frame.
 - **Direct `Drawable` app banners** loaded on a background thread (no PNG/Base64 encoding), 30 fps pacing, 1280 px
   drawing, 1-Hz window scenery cache, seasonal painting cache, and offscreen bitmaps recycled in `onPause()`.

@@ -2,7 +2,7 @@
 
 **An ad-free, animated home screen for Google TV and Android TV.**
 
-![Afterglow TV in motion on Christmas night: snow falling outside the window, Santa flying past, the Christmas tree lights twinkling, the Christmas painting over the crackling fire and the dog asleep in its bed](docs/screenshots/afterglow.webp)
+![Afterglow TV in motion on Christmas night: snow falling outside the window, Santa flying past, the Christmas tree lights twinkling, the Christmas painting over the crackling fire and the dog asleep on the couch](docs/screenshots/afterglow-small.webp)
 
 Afterglow TV replaces the stock Google TV home screen, with its rows of ads and "sponsored" picks, with a cozy living room
 at night. A fire crackles, a dog naps by the hearth, and the window shows your real sky: the actual time of day, your local
@@ -12,8 +12,8 @@ No ads, no tracking, no accounts, and no WebView. The whole app is pure Java (~7
 
 <a href="https://www.buymeacoffee.com/edewitt" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a>
 
-> **Status:** early. Everything runs and has been checked in a desktop browser preview, but it hasn't been tested on many
-> real TVs yet. Bug reports, screenshots from your TV, and fixes are very welcome.
+> **Status:** early. Tested on a real TCL Android 14 Google TV, though it hasn't been tested on many TV models yet. Bug
+> reports, screenshots from your TV, and fixes are very welcome.
 
 ---
 
@@ -21,13 +21,13 @@ No ads, no tracking, no accounts, and no WebView. The whole app is pure Java (~7
 
 | | |
 |---|---|
-| ![Summer afternoon: city and mountains out the window, the dog playing ball in the yard](docs/screenshots/summer-day.png) | ![Autumn dusk: farm fields and hills, jack-o'-lanterns, the dog napping on the couch](docs/screenshots/autumn-dusk.png) |
-| **Summer afternoon.** City and mountains, and the dog out playing ball in the yard. | **Autumn at dusk.** Farm fields and hills, falling leaves, jack-o'-lanterns, and the dog on the couch. |
-| ![New Year's: fireworks over the city at midnight](docs/screenshots/new-years.png) | ![Easter morning: suburbs in spring, the bunny and the dog in the yard, tulips and painted eggs](docs/screenshots/easter.png) |
-| **New Year's at midnight.** Fireworks over the city, and the New Year painting over the fire. | **Easter morning.** Spring blossoms, suburbs, tulips and eggs, and the bunny out in the yard with the dog. |
+| ![Summer afternoon: city and mountains out the window, summer painting over the fireplace, the dog napping on the rug](docs/screenshots/summer-day.png) | ![Autumn dusk: farm fields and hills, jack-o'-lanterns, Halloween painting over the fire](docs/screenshots/autumn-dusk.png) |
+| **Summer afternoon.** City and mountains out the window, summer painting, and the dog napping by the fire. | **Autumn at dusk.** Farm fields and hills, falling leaves, jack-o'-lanterns, and the Halloween painting. |
+| ![New Year's: fireworks over the city at midnight](docs/screenshots/new-years.png) | ![Easter morning: suburbs in spring, spring blossoms, tulips and painted eggs, and the bunny in the yard](docs/screenshots/easter.png) |
+| **New Year's at midnight.** Fireworks over the city, and the New Year painting over the fire. | **Easter morning.** Spring blossoms, suburbs, tulips and eggs, Easter painting, and the bunny out in the yard. |
 
-<sub>These come from the desktop browser preview, so the app tiles are placeholders. On a TV they show your real apps.
-The town and weather were set by hand for each shot.</sub>
+<sub>Captured directly from a real Google TV (TCL Android 14) using the live ADB preview overrides; the town, time, and
+weather were set by hand for each shot.</sub>
 
 ---
 
@@ -370,9 +370,11 @@ adb shell am start -n com.home.livingroom/.MainActivity --ef hour 21 --ei month 
 To capture a PNG screenshot or a looping animated WebP/GIF from your TV:
 
 ```
-adb exec-out screencap -p > screenshot.png
+adb shell screencap -p /sdcard/screenshot.png
+adb pull /sdcard/screenshot.png .
+adb shell rm /sdcard/screenshot.png
 
-adb shell screenrecord --time-limit 6 /sdcard/afterglow.mp4
+adb shell screenrecord --size 1280x720 --bit-rate 4000000 --time-limit 6 /sdcard/afterglow.mp4
 adb pull /sdcard/afterglow.mp4 .
 adb shell rm /sdcard/afterglow.mp4
 ffmpeg -i afterglow.mp4 -vf "fps=15,scale=960:-1:flags=lanczos" -loop 0 -c:v libwebp -quality 75 afterglow.webp
@@ -422,23 +424,23 @@ app/src/main/
 
 ### Performance & footprint
 
-Measured on a real **TCL Android 14 Google TV** (`TCL-NA-RT2875-P01`, `armeabi-v7a` 32-bit, 4-core CPU, ~1.9 GB RAM) comparing the stock Google TV home screen, the earlier HTML/`WebView` version, and the current pure-Java version:
+Measured on a real **TCL Android 14 Google TV** (`TCL-NA-RT2875-P01`, `armeabi-v7a` 32-bit, 4-core CPU, ~1.9 GB RAM) comparing the stock Google TV home screen (`com.google.android.apps.tv.launcherx`) against Afterglow TV (`com.home.livingroom`, pure Java v2.0):
 
-| Metric | Stock Google TV (`launcherx`) | Previous HTML / WebView | Current Pure Java | Pure Java vs. HTML |
-|---|---:|---:|---:|---|
-| **APK size** (base + splits) | 25.6 MB (`25,629,743` B) | 45.8 KB (`45,779` B) | **~70 KB** | ~366× smaller than stock |
-| **On-disk footprint** | ~257 MB (incl. 161 MB cache) | ~52 KB | **~75 KB** | ~3,400× smaller than stock |
-| **Cold start** (`am start -W`) | — | 2,854 ms | **1,116 ms** | **2.56× faster** |
-| **Active RAM (total PSS)** | ~180–260 MB *(typical)* | **~227–255 MB** (`145–149 MB` app + `82–105 MB` Chromium WebView) | **98.8–122.1 MB** (single process, no WebView) | **~50–60% less RAM (~105–155 MB saved)** |
-| **Background / idle RAM (PSS)** | — | ~73 MB (+ WebView process) | **53.7 MB** | Lighter |
-| **Graphics / GPU RAM** | — | 86.2 MB | **43.7–51.0 MB** | **~41–50% less GPU RAM** |
-| **Active CPU** (`top`, 400% max) | — | **~116%** (`80.6%` app + `35.4%` WebView) | **34.3%** (81% CPU idle) | **~3.4× less CPU** |
-| **Frame time** (50 / 90 / 95 / 99th) | — | `26 / 34 / 42 / 81 ms` | **`18 / 20 / 21 / 23 ms`** | Rock-solid 30 fps |
-| **GPU time** (50 / 90 / 95 / 99th) | — | `14 / 15 / 15 / 17 ms` | **`10 / 10 / 11 / 11 ms`** | Faster & steadier |
-| **Legacy janky frames (>33 ms)** | — | **21.36%** (`7,268` frames) + 8 GPU stalls | **0.00%** (`0 / 165` frames) | **Zero dropped frames** |
-| **Missed Vsync / Slow UI / High Input Latency** | — | 371 / 420 / 3,711 | **0 / 0 / 0** | Clean |
+| Metric | Stock Google TV (`launcherx`) | Afterglow TV (`com.home.livingroom`) | Afterglow vs. Stock |
+|---|---:|---:|---|
+| **APK size** (base + splits) | 25.6 MB (`25,629,743` B) | **~70.5 KB** (`70,544` B) | **~363× smaller** (99.7% smaller) |
+| **On-disk footprint** | ~257 MB (`37.5 MB` app + `219.9 MB` data, incl. `161.1 MB` cache) | **~76 KB** | **~3,400× smaller** |
+| **Cold start** (`am start -W`) | 2,549 ms | **651 ms** | **~3.9× faster** |
+| **Active RAM (total PSS)** | **258.2 MB** (`203.9 MB` + `54.2 MB` `:coreservices`; `396.6 MB` RSS) | **132.9 MB** (single process; `184.6 MB` RSS) | **~49% less RAM** (**~125 MB saved**) |
+| **Background RAM (PSS)** *(behind Settings)* | **204.2 MB** (`166.8 MB` + `37.4 MB` `:coreservices`) | **65.7 MB** (`15.6 MB` Graphics) | **~3.1× less background RAM** (**~138 MB saved**) |
+| **Graphics / GPU RAM** | **92.3 MB** | **43.9 MB** | **~52% less GPU RAM** |
+| **Active CPU** (`top`, 400% max) | ~0% static idle *(spikes while scrolling)* | **38.7%** (`~76%` CPU idle while animating at 30 fps) | Continuous 30 fps animation |
+| **Frame time** (50 / 90 / 95 / 99th) | `21 / 27 / 36 / 61 ms` *(scrolling)* | **`18 / 20 / 22 / 25 ms`** | **~2.4× lower** 99th percentile |
+| **GPU time** (50 / 90 / 95 / 99th) | `6 / 6 / 7 / 22 ms` | **`9 / 9 / 9 / 9 ms`** | Steady 9 ms (no 22 ms spikes) |
+| **Legacy janky frames (>33 ms)** | **74.57%** (`217 / 291` frames; `4.47%` missed deadlines) | **2.37%** (`4 / 169` frames) | **~31× fewer** slow frames |
+| **Missed Vsync / Slow UI / High Input Latency** | `0 / 6 / 544` | **`0 / 0 / 4`** | **~136× fewer** input-latency spikes |
 
-Because it uses no `WebView`, runs in a single lightweight process, and pauses/releases offscreen bitmaps in the background, it leaves **~81% of total TV CPU idle** on screen and stays lightweight behind streaming apps.
+Because Afterglow TV uses no `WebView`, runs in a single lightweight process, and pauses/releases offscreen bitmaps in the background, it leaves **~76% of total TV CPU idle** while animating at 30 fps and uses **~3.1× less background RAM** than the stock Google TV home screen behind streaming apps.
 
 ## Troubleshooting
 
