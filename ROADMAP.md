@@ -58,6 +58,33 @@ button, or to use TCL's own dashboard (`com.tcl.dashboard/.MainActivity`), which
 4. **Layout:** the time, date and weather at the top (already provided by `WeatherService`), a grid of the tiles above,
    and optionally media controls (play/pause) for whatever is playing.
 
+## Global remote shortcut buttons (TODO)
+
+Some dedicated remote buttons—such as **YouTube** (`KEYCODE_BUTTON_3` / `190`), **Guide** (`KEYCODE_GUIDE`),
+**Profile Switch** (`KEYCODE_PROFILE_SWITCH`), and **Featured App / Macro** keys—stop working once the stock Google TV
+home screen (`com.google.android.apps.tv.launcherx`) is disabled, even if mapped in `MainActivity.dispatchKeyEvent`.
+
+### Why they stop working
+
+Notes from a TCL Smart TV Pro (`TCL-NA-MT9653-S1` / `G08_4K_US`, Android 14):
+
+1. Android's system `GlobalKeyManager` (`dumpsys window policy`) binds these keys directly to the disabled stock
+   launcher's broadcast receiver:
+   - `KEYCODE_BUTTON_3` (`190`, YouTube) → `com.google.android.apps.tv.launcherx/.remotecontrol.GlobalKeyListener_Receiver`
+   - `KEYCODE_GUIDE`, `KEYCODE_PROFILE_SWITCH`, `KEYCODE_FEATURED_APP_1`, `KEYCODE_MACRO_1` → same receiver
+2. Because `PhoneWindowManager` consumes global keys at the OS level before dispatching them to the foreground app,
+   those keys never reach `MainActivity.dispatchKeyEvent` (unlike vendor shortcut keys such as `4062` Netflix, `4099`
+   Prime Video, and `4163` Pluto TV, which `InputDispatcher` still delivers to `MainActivity`).
+
+### Plan
+
+1. Add a lightweight `AccessibilityService` with `flagRequestFilterKeyEvents` enabled (similar to Button Mapper) so
+   Android passes hardware key events to `onKeyEvent(KeyEvent)` *before* `GlobalKeyManager` swallows them.
+2. Intercept `KEYCODE_BUTTON_3` (`190`) to launch YouTube (`com.google.android.youtube.tv`)—and optionally other
+   intercepted global shortcut keys—both from Afterglow TV and from inside other apps.
+3. Document the one-line ADB command to enable the service (`settings put secure enabled_accessibility_services ...`)
+   so it stays completely opt-in for users who want those hardware shortcut buttons restored.
+
 ## Pets: dog, cat or none
 
 A **Pet** row in Afterglow's settings (hold OK on the ⚙ tile, or press Menu) with three choices: **Dog** (today's

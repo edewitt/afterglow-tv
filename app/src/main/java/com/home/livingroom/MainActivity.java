@@ -185,6 +185,12 @@ public class MainActivity extends Activity {
             case 4099: // TCL remote Prime Video button
                 if (up) launchPkg("com.amazon.amazonvideo.livingroom");
                 return true;
+            case KeyEvent.KEYCODE_BUTTON_3: // 190: TCL remote YouTube button
+                if (up) launchPkg("com.google.android.youtube.tv");
+                return true;
+            case 4163: // TCL remote Pluto TV button
+                if (up) launchPkg("tv.pluto.android");
+                return true;
             case KeyEvent.KEYCODE_SEARCH:
                 if (up) start(new Intent(Intent.ACTION_ASSIST));
                 return true;
