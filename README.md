@@ -313,7 +313,8 @@ works the way you want:
    *(Keep the same local `debug.keystore` on your build machine so future rebuilds install in-place with `-r` without
    having to uninstall or lose your saved app order and permissions.)*
 
-> See the [roadmap](ROADMAP.md) for notes on Google TV's right-side quick settings sidebar and a plan to recreate it.
+> See [`docs/REMOTE_KEYCODES.md`](docs/REMOTE_KEYCODES.md) for the TV-by-TV remote keycode reference guide, and the
+> [roadmap](ROADMAP.md) for notes on Google TV's right-side quick settings sidebar and global shortcut keys.
 
 ## Settings
 

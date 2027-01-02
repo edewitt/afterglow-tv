@@ -74,14 +74,16 @@ Notes from a TCL Smart TV Pro (`TCL-NA-MT9653-S1` / `G08_4K_US`, Android 14):
    - `KEYCODE_GUIDE`, `KEYCODE_PROFILE_SWITCH`, `KEYCODE_FEATURED_APP_1`, `KEYCODE_MACRO_1` → same receiver
 2. Because `PhoneWindowManager` consumes global keys at the OS level before dispatching them to the foreground app,
    those keys never reach `MainActivity.dispatchKeyEvent` (unlike vendor shortcut keys such as `4062` Netflix, `4099`
-   Prime Video, and `4163` Pluto TV, which `InputDispatcher` still delivers to `MainActivity`).
+   Prime Video, `4160` Apple TV, `4163` Pluto TV, and `4001` TV icon, which `InputDispatcher` still delivers to
+   `MainActivity`). See [`docs/REMOTE_KEYCODES.md`](docs/REMOTE_KEYCODES.md) for the full TV-by-TV keycode table.
 
 ### Plan
 
 1. Add a lightweight `AccessibilityService` with `flagRequestFilterKeyEvents` enabled (similar to Button Mapper) so
    Android passes hardware key events to `onKeyEvent(KeyEvent)` *before* `GlobalKeyManager` swallows them.
-2. Intercept `KEYCODE_BUTTON_3` (`190`) to launch YouTube (`com.google.android.youtube.tv`)—and optionally other
-   intercepted global shortcut keys—both from Afterglow TV and from inside other apps.
+2. Intercept `KEYCODE_BUTTON_3` (`190`) to launch YouTube (`com.google.android.youtube.tv`) and
+   `KEYCODE_PROFILE_SWITCH` (`288`, Person icon) to open Accounts & Profiles (`android.settings.USER_SETTINGS`)—and
+   optionally other intercepted global shortcut keys—both from Afterglow TV and from inside other apps.
 3. Document the one-line ADB command to enable the service (`settings put secure enabled_accessibility_services ...`)
    so it stays completely opt-in for users who want those hardware shortcut buttons restored.
 

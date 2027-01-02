@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.tv.TvContract;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
@@ -180,24 +181,28 @@ public class MainActivity extends Activity {
                 }
                 return true;
             case 4062: // TCL remote Netflix button
-                if (up) launchPkg("com.netflix.ninja");
+                if (up && !e.isCanceled()) launchAppShortcut("com.netflix.ninja");
                 return true;
             case 4099: // TCL remote Prime Video button
-                if (up) launchPkg("com.amazon.amazonvideo.livingroom");
+                if (up && !e.isCanceled()) launchAppShortcut("com.amazon.amazonvideo.livingroom");
                 return true;
             case KeyEvent.KEYCODE_BUTTON_3: // 190: TCL remote YouTube button
-                if (up) launchPkg("com.google.android.youtube.tv");
+                if (up && !e.isCanceled()) launchAppShortcut("com.google.android.youtube.tv");
+                return true;
+            case 4160: // TCL remote Apple TV button
+                if (up && !e.isCanceled()) launchAppShortcut("com.apple.atve.androidtv.appletv");
                 return true;
             case 4163: // TCL remote Pluto TV button
-                if (up) launchPkg("tv.pluto.android");
+                if (up && !e.isCanceled()) launchAppShortcut("tv.pluto.android");
                 return true;
             case KeyEvent.KEYCODE_SEARCH:
-                if (up) start(new Intent(Intent.ACTION_ASSIST));
+                if (up && !e.isCanceled()) start(new Intent(Intent.ACTION_ASSIST));
                 return true;
+            case 4001: // TCL remote TV icon (Live TV / EPG) button
             case KeyEvent.KEYCODE_GUIDE:
             case KeyEvent.KEYCODE_TV:
             case KeyEvent.KEYCODE_DVR:
-                if (up) start(new Intent(Intent.ACTION_VIEW, TvContract.Channels.CONTENT_URI));
+                if (up && !e.isCanceled()) launchLiveTv();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
             case KeyEvent.KEYCODE_MEDIA_PLAY:
@@ -240,10 +245,31 @@ public class MainActivity extends Activity {
         return super.dispatchKeyEvent(e);
     }
 
-    private void launchPkg(String pkg) {
+    private boolean launchPkg(String pkg) {
         PackageManager pm = getPackageManager();
         Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
-        start(i != null ? i : pm.getLaunchIntentForPackage(pkg));
+        if (i == null) i = pm.getLaunchIntentForPackage(pkg);
+        if (i == null) return false;
+        start(i);
+        return true;
+    }
+
+    private void launchAppShortcut(String pkg) {
+        if (!launchPkg(pkg)) {
+            start(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg)));
+        }
+    }
+
+    private void launchLiveTv() {
+        PackageManager pm = getPackageManager();
+        Intent tclLive = new Intent("com.tcl.waterfall.overseas.action.live");
+        if (tclLive.resolveActivity(pm) != null) {
+            start(tclLive);
+            return;
+        }
+        if (!launchPkg("com.tcl.tv.plus")) {
+            start(new Intent(Intent.ACTION_VIEW, TvContract.Channels.CONTENT_URI));
+        }
     }
 
     private void start(Intent i) {
